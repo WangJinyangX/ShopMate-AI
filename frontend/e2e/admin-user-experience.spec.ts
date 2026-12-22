@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { testDatabasePath } from "./database";
 import type { Page } from "@playwright/test";
 import type { Database } from "../../shared/domain/types";
 import {
@@ -9,11 +9,7 @@ import {
 import { test, expect, TEST_ADMIN_PASSWORD } from "./fixtures";
 
 function fixture<T>(change: (db: Database) => T): T {
-  const sql = openDatabase(
-    resolve(
-      process.env.PLAYWRIGHT_DATABASE_PATH || "../backend/.e2e/shopmate.sqlite",
-    ),
-  );
+  const sql = openDatabase(testDatabasePath);
   try {
     sql.exec("BEGIN IMMEDIATE");
     const db = readDatabase(sql),

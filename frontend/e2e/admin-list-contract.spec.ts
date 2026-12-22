@@ -1,7 +1,7 @@
 import { readSnapshot } from "./api-snapshot";
 import type { Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
-import { resolve } from "node:path";
+import { testDatabasePath } from "./database";
 import {
   test,
   expect,
@@ -216,11 +216,7 @@ test("异步图片校验期间切换管理员会关闭旧草稿，旧任务不�
   page,
   context,
 }) => {
-  const sql = new DatabaseSync(
-    resolve(
-      process.env.PLAYWRIGHT_DATABASE_PATH || "../backend/.e2e/shopmate.sqlite",
-    ),
-  );
+  const sql = new DatabaseSync(testDatabasePath);
   try {
     sql
       .prepare(

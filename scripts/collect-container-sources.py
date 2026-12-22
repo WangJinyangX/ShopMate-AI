@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import tarfile
@@ -28,6 +29,10 @@ def download(url, target):
         location = f"https://api.github.com/repos/{repo}/pulls/{number}"
         headers["Accept"] = "application/vnd.github.v3.patch"
     request = urllib.request.Request(location, headers=headers)
+    # Shared runners can exhaust the anonymous API quota. Never forward this
+    # read-only token to redirected downloads or other upstream hosts.
+    if pull_patch and (token := os.environ.get("SHOPMATE_PATCH_TOKEN")):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(request, timeout=120) as response:
         if (
             pull_patch

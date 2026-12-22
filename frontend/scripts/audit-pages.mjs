@@ -5,19 +5,11 @@ import { fileURLToPath } from "node:url";
 const phase = process.argv[2] || "after";
 if (!["before", "after"].includes(phase))
   throw new Error("Use before or after");
-const destination = fileURLToPath(
-  new URL(`../../.taste-skill/page-audit/${phase}/`, import.meta.url),
-);
-await mkdir(destination, { recursive: true });
-const browser = await chromium.launch({
-  channel: process.platform === "win32" ? "msedge" : undefined,
-});
-const context = await browser.newContext({
-  baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:18086",
-  locale: "zh-CN",
-  timezoneId: "Asia/Shanghai",
-  reducedMotion: "reduce",
-});
+const baseURL = process.env.PLAYWRIGHT_BASE_URL;
+if (!baseURL)
+  throw new Error(
+    "Set PLAYWRIGHT_BASE_URL to an isolated store. This audit creates orders and support messages.",
+  );
 if (
   !process.env.ADMIN_PASSWORD ||
   !process.env.USER_USERNAME ||
@@ -26,6 +18,19 @@ if (
   throw new Error(
     "Set ADMIN_PASSWORD, USER_USERNAME and USER_PASSWORD for authenticated UI audit",
   );
+const destination = fileURLToPath(
+  new URL(`../../.taste-skill/page-audit/${phase}/`, import.meta.url),
+);
+await mkdir(destination, { recursive: true });
+const browser = await chromium.launch({
+  channel: process.platform === "win32" ? "msedge" : undefined,
+});
+const context = await browser.newContext({
+  baseURL,
+  locale: "zh-CN",
+  timezoneId: "Asia/Shanghai",
+  reducedMotion: "reduce",
+});
 const page = await context.newPage();
 const metrics = [];
 async function photo(name, width) {

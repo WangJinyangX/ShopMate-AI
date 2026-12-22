@@ -47,7 +47,7 @@ try {
   $env:AI_ACCEPTANCE_REPORT = $report
   $compose = @(
     'compose', '-p', $composeProject, '-f', 'compose.yaml',
-    '-f', 'deploy/compose.acceptance.yaml', '-f', 'deploy/compose.quality-live.yaml'
+    '-f', 'deploy/compose/compose.acceptance.yaml', '-f', 'deploy/compose/compose.quality-live.yaml'
   )
   if ($LocalSource) {
     $overlay = Join-Path $evidence 'local-overlay.yaml'
@@ -68,7 +68,7 @@ services:
   try {
     & docker @compose up -d --no-build --wait
     if ($LASTEXITCODE -ne 0) { throw 'Live evaluation deployment failed to start' }
-    & node backend/scripts/ai-quality.mjs
+    & node backend/scripts/ai/ai-quality.mjs
     $evaluationExit = $LASTEXITCODE
   } finally {
     & docker @compose stop

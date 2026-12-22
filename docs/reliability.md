@@ -59,21 +59,22 @@ Nginx 使用上游 HTTP/1.1 连接池，避免高请求量下短连接耗尽临�
 
 ### Windows 本机只保留最新一份
 
-需要旧文件进入 Windows 回收站时，设置本机 `.env` 的 `BACKUP_RETENTION_MODE=external`。容器继续生成与校验备份，宿主机运行 `scripts/retain_latest_backup.py`：合并手动、current、升级前和 daily 完整备份，调用现有维护检查逐份验证，保留时间最新的一对数据库／清单，将其他有效备份送入当前 Windows 用户的回收站。未配齐清单、校验失败、时间异常、未知来源或运行中变化的文件保留并记录原因；没有有效恢复点时不清理。该工具不清空回收站。
+需要旧文件进入 Windows 回收站时，设置本机 `.env` 的 `BACKUP_RETENTION_MODE=external`。容器继续生成与校验备份，宿主机脚本 `scripts/retain_latest_backup.py` 仅扫描指定目录下的 `shopmate-*.sqlite`，按清单纳入手动、每日、升级前及恢复前备份。执行清理时，脚本逐份验证，仅保留最新的有效数据库与清单，将其他有效备份送入当前 Windows 用户的回收站。需长期保留的恢复点应另行存放。未配齐清单、校验失败、时间异常、未知来源或运行中变化的文件保留并记录原因。没有有效恢复点时不清理。该工具不清空回收站。
 
-先预览（默认不回收），确认项目、备份目录和 Node.js 绝对路径；再加 `--execute` 执行：
+在仓库根目录打开 PowerShell，确认后端依赖已安装，备份目录内已有通过校验的备份及清单。使用自定义 `BACKUP_PATH` 时请替换下面的目录。先预览，再核对保留项和回收目标。仅在确认需要清理时追加 `--execute`。
 
 ```powershell
-python -X utf8 scripts/retain_latest_backup.py --root E:\project\ShopMate-AI --backup-dir E:\project\ShopMate-AI\backups --node E:\download\NodeJS\node.exe
+$root = (Get-Location).Path
+$backupDir = (Resolve-Path -LiteralPath ./backups).Path
+$node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+python -X utf8 scripts/retain_latest_backup.py --root $root --backup-dir $backupDir --node $node
 ```
 
-本机运维任务 `ShopMate-AI-LatestBackupRetention` 在当前用户登录期间每分钟检查一次，旧文件通常在新备份验证完成后的一分钟内回收；互斥锁避免重叠。任务以当前交互用户的普通权限运行，依赖该项目源码、后端依赖、本机 Python／Node.js 及回收站可用。失败时保留文件，事件记录在 `.delivery/latest-backup-retention/events.jsonl`，不做永久删除兜底。离线或未登录时任务不执行；下一次检查会重新验证后处理。仅设置 external 而没有安装并启用宿主机任务，不会自动清理。
-
-任务通过 `pythonw.exe` 隐藏运行，Node.js 校验与 `whoami` 子进程显式使用 Windows `CREATE_NO_WINDOW`，避免每分钟检查时闪现控制台。回收操作关闭确认、进度和错误界面；失败保留文件并写日志，不弹出确认框或自动转为永久删除。
+项目不会自动安装 Windows 计划任务。如需定期清理，可在当前交互用户登录期间以普通权限调度已验证的命令，明确设置工作目录和执行频率。脚本按备份目录使用互斥锁避免重叠。在这种调度方式下，用户未登录、任务禁用或只设置 `external` 时，宿主机不会自动清理。可在 `.delivery/latest-backup-retention/events.jsonl` 查看失败、未通过校验的文件和回收记录。回收失败时不会改用永久删除。
 
 启用 `BACKUP_DIR` 后，API 每 60 秒检查最近成功恢复点。成功时间、文件路径和失败状态持久化到 `backup_runtime`，重启不会丢失标记；首次没有成功恢复点或文件／清单缺失时才重新备份。上次成功后 22 小时 57 分开始调度，给轮询和最长 120 秒子进程预留余量，目标是在 23 小时内更新恢复点；故障时该目标可能失守，必须结合告警处置，不能视为保证。文件名日期使用 UTC，不再按日期字符串去重。
 
-每次只允许一个自动备份子进程，不排队；已有任务未结束时跳过本次检查。仅自动清理带有效清单、原因是 daily、名称为 `shopmate-daily-*.sqlite` 的旧文件，保留最新 7 份；这是份数而不是保证七个自然日，手动、升级前和恢复前备份不参与自动清理。
+自动备份每次只运行一个子进程。已有任务未结束时跳过本次检查。容器内置策略仅自动清理带有效清单、原因是 `daily`、名称为 `shopmate-daily-*.sqlite` 的旧文件，保留最新 7 份，覆盖天数随实际备份频率变化。手动、升级前和恢复前备份均不参与容器内置清理。
 
 `BACKUP_RETENTION_MODE` 默认 `internal`，使用上述容器内7份保留规则；设为 `external` 时，容器仍生成并校验新备份、更新成功恢复点和可选副本，但不删除旧备份，由宿主机保留程序负责回收。只接受 `internal`／`external`，其他值使备份任务明确失败，不能静默退回删除模式。完成日志包含 `retentionMode`。Windows 希望只保留最新一份并把旧文件移入系统回收站时，应先配置并验证宿主机保留任务，再在本机未跟踪的 `.env` 设置 `BACKUP_RETENTION_MODE=external`；宿主机任务失败时旧份会保留，需检查任务结果和磁盘容量。切换该选项本身不会安装或启动宿主机任务。
 
@@ -146,7 +147,7 @@ docker compose up -d api web
 
 财务核对在独立只读进程中，对同一 SQLite 读快照执行聚合及差异查询，不再把全量历史对象装入 API 主进程。金额与库存汇总使用 BigInt 并以十进制文本返回，避免安全整数或 SQLite 64 位 SUM 溢出。并发核对请求共用一个正在运行的任务，完成后不缓存；12 秒未完成则明确失败并终止子进程。返回前再次检查财务权限。页面显示核对时间，结果对应当时快照，后续交易需重新核对。
 
-可在 `backend/` 执行 `RECONCILIATION_BENCHMARK_ALLOWED=1` 环境下的 `node --import tsx scripts/reconciliation-load.ts`，自动创建独立文件库，以 1 千／1 万／5 万笔合成历史订单测量真实核对接口和重叠的健康探测。输出保存在 `.delivery/reconciliation-load/`，不会访问日常数据库。报告记录本机环境、数据规模、请求组成及对应容量。
+可在 `backend/` 执行 `RECONCILIATION_BENCHMARK_ALLOWED=1` 环境下的 `node --import tsx scripts/load/reconciliation-load.ts`，自动创建独立文件库，以 1 千／1 万／5 万笔合成历史订单测量真实核对接口和重叠的健康探测。输出保存在 `.delivery/reconciliation-load/`，不会访问日常数据库。报告记录本机环境、数据规模、请求组成及对应容量。
 
 自动化测试包括旧 JSON 迁移及重复启动、账号会话保留、历史期限保持、只写变化行、局部订单事务保留其他订单、SKU/订单行约束、SQL 列表及权限隔离、在线备份和离线恢复、通知重复投递及有限重试。复跑命令：
 
@@ -178,17 +179,17 @@ $env:ACCEPTANCE_LEGACY_COMMANDS = 'false'
 $env:VCS_REF = git rev-parse HEAD
 # 用本次独立的新项目名替换该值。万笔数据集使用另一项目、18089端口和 LOAD_HISTORY=10000。
 $capacityProject = 'shopmate-reliability-capacity-new'
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose.acceptance.yaml build
+docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml build
 $env:LOAD_TEST_ALLOWED = '1'
 $env:LOAD_HISTORY = '0'
 $env:LOAD_PASSWORD = 'LoadAcceptance123!'
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose.acceptance.yaml run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/seed-load.ts
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose.acceptance.yaml up -d --wait
+docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/load/seed-load.ts
+docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
 $env:LOAD_BASE_URL = 'http://127.0.0.1:18088'
 $env:LOAD_SECONDS = '600'
 $env:LOAD_CONTAINER = "$capacityProject-api-1"
 $env:LOAD_REPORT = '.delivery/capacity-small.json'
-node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load.ts
+node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load/load.ts
 ```
 
 负载脚本输出非 2xx（429 单列）、网络错误、P95/P99、吞吐、资源采样、源码摘要及结束时健康状态。存在错误或 P95 大于 2 秒时退出码非零，不能计为验收通过。脚本中的混合写是购物车选择操作，下单和付款容量需要另测，不能直接套用该吞吐。
@@ -196,7 +197,7 @@ node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load.ts
 `fault-acceptance.ts` 会终止和重启 API、持有写锁并创建测试交易。它仅允许 `http://127.0.0.1:18090`，要求 API 的 `shopmate.acceptance=fault` 标签以及同项目 Web 的该端口映射；创建独立项目时设置 `ACCEPTANCE_PURPOSE=fault`。设置 `FAULT_MUTATIONS_ALLOWED=1`、准确 `FAULT_CONTAINER`、`FAULT_ADMIN_PASSWORD` 与新的 `FAULT_REPORT_PATH` 后，在仓库根目录运行：
 
 ```powershell
-node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/fault-acceptance.ts
+node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/acceptance/fault-acceptance.ts
 ```
 
-保留原始报告和退出状态后，可 `docker compose -p <本次验收项目> -f compose.yaml -f deploy/compose.acceptance.yaml stop` 释放资源。不要把验收项目名替换为日常项目后执行造数或故障命令。
+保留原始报告和退出状态后，可 `docker compose -p <本次验收项目> -f compose.yaml -f deploy/compose/compose.acceptance.yaml stop` 释放资源。不要把验收项目名替换为日常项目后执行造数或故障命令。

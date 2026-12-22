@@ -67,7 +67,7 @@ APP_ORIGINS=http://localhost:18090,http://127.0.0.1:18090
 更换管理员密码：编辑根目录 `.env` 中的 `ADMIN_PASSWORD`，然后执行以下命令。只改配置或重建容器不会更新已有密码；命令成功后撤销该管理员全部旧会话。
 
 ```powershell
-docker compose run --rm --no-deps api node --import tsx src/admin-password.ts
+docker compose run --rm --no-deps api node --import tsx scripts/admin-password.ts
 ```
 
 认证与权限细节见 [认证说明](authentication.md)。
@@ -117,7 +117,9 @@ npm --prefix frontend run test:e2e
 
 首次使用格式检查前，安装前端开发依赖，并在 Python 3.13 环境中运行 `python -m pip install -r scripts/requirements-format.txt`。在仓库根目录运行 `npm --prefix frontend run format:check` 检查自有源码、当前文档和配置；追加 `-- --write` 可按相同范围修正格式。Prettier 处理 Web 源码、JSON、YAML、HTML、SVG 和 Markdown，Black 处理 Python；Dockerfile、Nginx 和工具控制文件检查行尾空白及文件末尾换行。Windows 工作副本的 CRLF 在比较时按 LF 处理。
 
-本地范围包含未暂存和未忽略的新文件，并显式包含已存在的本机 `compose.override.yaml`。CI 使用 `--tracked`，只验证版本库中的文件。历史报告、测试样例、运行数据、第三方素材文件和凭据不参与格式化，排除项见[格式排除清单](../.prettierignore)。
+本地范围包含未暂存和未忽略的新文件，不包含被忽略的本机 `compose.override.yaml`。CI 使用 `--tracked`，只验证版本库中的文件。历史报告、测试样例、运行数据、第三方素材文件和凭据不参与格式化，排除项见[格式排除清单](../.prettierignore)。
+
+CI 的默认浏览器回归保留一次诊断重试，出现先失败再成功的用例时仍会报告失败。独立 HTTPS 套件不重试。容器源码收集只在下载 GitHub PR 补丁时使用工作流的只读令牌，以免共享运行器耗尽匿名配额。
 
 完整依赖审计使用 `npm --prefix backend audit` 和 `npm --prefix frontend audit`，包含开发依赖。当前 CI 对所有严重级别设门禁，并对实际 API、Web 和生产 HTTPS 入口镜像执行全严重级别扫描。CodeQL `security-and-quality` 覆盖 JavaScript/TypeScript、Python 和 Actions。生产入口的依赖修复见 [HTTPS 入口安全说明](security/production-edge-security.md)。
 
