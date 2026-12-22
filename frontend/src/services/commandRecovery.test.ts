@@ -349,6 +349,25 @@ it("concurrent quote updates remain independent and preserve each pending recove
   ).toEqual([]);
 });
 
+it("preserves the inventory request ID in the POST and recovery marker", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(json(snapshot()))
+    .mockRejectedValueOnce(new TypeError("lost"));
+  vi.stubGlobal("fetch", fetch);
+  const repository = await import("./repository"),
+    { api, getPendingCommands } = await import("./api");
+  await repository.refreshState("admin");
+  const requestId = "inventory-request-1";
+  await expect(
+    api.adjustStock("p01", "p01-s1", 3, 500, "入库", { requestId }),
+  ).rejects.toMatchObject({ outcome: "unknown" });
+  expect(JSON.parse(fetch.mock.calls[1]![1].body).requestId).toBe(requestId);
+  expect(getPendingCommands()).toMatchObject([
+    { method: "adjustStock", requestId },
+  ]);
+});
+
 it("clears the generic checkout marker when the original order lookup confirms success", async () => {
   const userSnapshot = {
     ...snapshot(),
