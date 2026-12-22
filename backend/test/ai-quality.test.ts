@@ -26,6 +26,7 @@ const {
   summarizeQuality,
   budgetRecommendationCheck,
   answerHasAmount,
+  skuFacts,
 } = quality;
 
 describe("quality acceptance evidence guards", () => {
@@ -244,6 +245,21 @@ describe("quality acceptance evidence guards", () => {
     expect(answer.answer).toContain("7件");
     expect(answer.productIds).toEqual(["custom"]);
   });
+
+  it("checks amounts within the requested SKU even with similar IDs", () => {
+    const text =
+      "灰色（p01-s10），价格59.00元；蓝色（p01-s1），价格69.00元，可售库存2件。";
+    expect(answerHasAmount(skuFacts(text, "p01-s1"), 6900)).toBe(true);
+    expect(answerHasAmount(skuFacts(text, "p01-s1"), 5900)).toBe(false);
+    expect(skuFacts(text, "p01-s2")).toBe("");
+    expect(skuFacts(text, "p01-s1")).toContain("2件");
+    for (const separator of ["；", ";", "，", ","]) {
+      const swapped = text.replace("；", separator);
+      expect(answerHasAmount(skuFacts(swapped, "p01-s10"), 6900)).toBe(false);
+      expect(skuFacts(swapped, "p01-s10")).not.toContain("2件");
+    }
+  });
+
   it("checks only recommended products while rejecting an unavailable or over-budget recommendation", () => {
     const products = [
       { id: "context-only", skus: [{ price: 20000, stock: 8 }] },

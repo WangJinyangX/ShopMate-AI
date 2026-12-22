@@ -387,6 +387,15 @@ export function budgetRecommendationCheck(answer, products) {
   );
 }
 
+export function skuFacts(text, skuId) {
+  for (const [, id, facts] of text.matchAll(
+    /（([A-Za-z0-9_-]+)）((?:，(?:价格\d+(?:\.\d{1,2})?元|可售库存\d+件))+)/gu,
+  )) {
+    if (id === skuId) return facts;
+  }
+  return "";
+}
+
 /** Compare decimal money in integer cents; never accept approximate floats or numeric substrings. */
 export function answerHasAmount(text, cents) {
   if (typeof text !== "string" || !Number.isSafeInteger(cents) || cents < 0)

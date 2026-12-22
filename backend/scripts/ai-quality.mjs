@@ -7,6 +7,7 @@ import {
   summarizeQuality,
   budgetRecommendationCheck,
   answerHasAmount,
+  skuFacts,
 } from "./ai-quality-cases.mjs";
 import { completeRetrieval, holdoutCases } from "./ai-quality-holdout.mjs";
 import { priceBook, summarizeUsage } from "./ai-eval-cost.mjs";
@@ -652,7 +653,12 @@ try {
         const amount =
           item.expected.dynamic === "price" ? sku.price : ownOrder.total;
         observation.dynamicChecks.push({
-          ok: answerHasAmount(detail.answer.text, amount),
+          ok: answerHasAmount(
+            item.expected.dynamic === "price"
+              ? skuFacts(detail.answer.text, sku.id)
+              : detail.answer.text,
+            amount,
+          ),
           detail: `exact amount ${amount} cents expressed as yuan`,
         });
         if (item.expected.dynamic === "order")
@@ -676,8 +682,10 @@ try {
         observation.dynamicChecks.push({
           ok:
             Number.isInteger(current) &&
-            new RegExp(`(?<!\\d)${current}(?!\\d)`).test(detail.answer.text),
-          detail: "answer contains available stock from live projection",
+            new RegExp(`(?<!\\d)${current}\\s*件`).test(
+              skuFacts(detail.answer.text, sku.id),
+            ),
+          detail: "requested SKU shows available quantity from live projection",
         });
       }
       if (item.expected.dynamic === "material")
