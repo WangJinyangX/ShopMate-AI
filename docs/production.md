@@ -115,7 +115,7 @@ docker compose --env-file .env.production -f deploy/compose.production.yaml --pr
 5. 通过发布脚本执行维护、备份、排空、启动和运行核验；核对公网健康、登录/MFA、订单读取及当前接入状态。首轮真实渠道联调单独记录扣款、通知、退款、物流和收件结果。
 6. 检查内部监控只读访问、任务积压、备份和告警接收；真实远端副本及跨主机恢复必须另行演练。将完成项、失败、回退前提和最终运行或停止状态写入发布记录。
 
-当前正式版的镜像与发布核验见 [v0.3.0 发布说明](releases/release-v0.3.0.md)。历次本地和隔离验收见[文档验收导航](README.md#验收报告与证据)，漏洞报告流程见 [SECURITY](../SECURITY.md)。
+升级方式见 [v0.3.1 发布说明](releases/release-v0.3.1.md)，可用镜像和发布核验见 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases)。历次本地和隔离验收见[文档验收导航](README.md#验收报告与证据)，漏洞报告流程见 [SECURITY](../SECURITY.md)。
 
 ## 开发验证入口
 
