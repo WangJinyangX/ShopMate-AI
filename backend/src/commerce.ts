@@ -1,6 +1,11 @@
 import type { ShopApi } from "../../shared/domain/api";
 import type { DatabaseSync } from "node:sqlite";
-import type { Database, Order, AfterSale } from "../../shared/domain/types";
+import {
+  isActiveAfterSale,
+  type Database,
+  type Order,
+  type AfterSale,
+} from "../../shared/domain/types";
 import { shopMode } from "./production/config";
 import { readMerchant } from "./production/accounts";
 import { HttpError } from "./errors";
@@ -26,7 +31,6 @@ import {
 import {
   availableStock,
   syncOrderPoints,
-  activeAfterSale,
   checkoutSnapshot,
   expireOrders,
   refundThrough,
@@ -104,7 +108,9 @@ const validCart = (
   );
 };
 const hasSale = (db: Database, orderId: string) =>
-  db.afterSales.some((a) => a.orderId === orderId && activeAfterSale(a.status));
+  db.afterSales.some(
+    (a) => a.orderId === orderId && isActiveAfterSale(a.status),
+  );
 
 export const commerceApi: Pick<
   ShopApi,
@@ -453,7 +459,7 @@ export const commerceApi: Pick<
           db.afterSales
             .filter(
               (sale) =>
-                sale.orderId === order.id && activeAfterSale(sale.status),
+                sale.orderId === order.id && isActiveAfterSale(sale.status),
             )
             .flatMap((sale) =>
               sale.lines.flatMap((line) => line.fulfillments ?? []),

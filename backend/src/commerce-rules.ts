@@ -73,8 +73,6 @@ export function syncOrderPoints(db: Database, order: Order) {
     });
   order.pointsAwarded = earned;
 }
-export const activeAfterSale = (status: string) =>
-  !["rejected", "refunded", "cancelled"].includes(status);
 export function releaseCoupon(db: Database, order: Order) {
   const claim = db.couponClaims.find(
     (c) => c.id === order.coupon?.claimId && c.orderId === order.id,

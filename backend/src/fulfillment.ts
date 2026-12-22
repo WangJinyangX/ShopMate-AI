@@ -1,12 +1,13 @@
-import type {
-  AfterSale,
-  AfterSaleLine,
-  Database,
-  Order,
-  Session,
+import {
+  isActiveAfterSale,
+  type AfterSale,
+  type AfterSaleLine,
+  type Database,
+  type Order,
+  type Session,
 } from "../../shared/domain/types";
 import type { OrderAllocation, Parcel } from "../../shared/domain/warehouses";
-import { activeAfterSale, syncOrderPoints } from "./commerce-rules";
+import { syncOrderPoints } from "./commerce-rules";
 import { id, integer, move, now, requireThat } from "./repository";
 import {
   pendingStock,
@@ -25,7 +26,9 @@ export function pendingSaleQuantity(
   allocationId: string,
 ) {
   return db.afterSales
-    .filter((sale) => sale.orderId === order.id && activeAfterSale(sale.status))
+    .filter(
+      (sale) => sale.orderId === order.id && isActiveAfterSale(sale.status),
+    )
     .flatMap((sale) => sale.lines.flatMap((line) => line.fulfillments ?? []))
     .filter((line) => line.allocationId === allocationId && !line.parcelId)
     .reduce((quantity, line) => quantity + line.quantity, 0);
@@ -41,7 +44,7 @@ export function claimFulfillments(
     .filter(
       (sale) =>
         sale.orderId === order.id &&
-        (activeAfterSale(sale.status) || sale.status === "refunded"),
+        (isActiveAfterSale(sale.status) || sale.status === "refunded"),
     )
     .flatMap((sale) => sale.lines.flatMap((line) => line.fulfillments ?? []));
   const result: NonNullable<AfterSaleLine["fulfillments"]> = [];

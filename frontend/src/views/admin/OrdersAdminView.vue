@@ -9,6 +9,7 @@ import type { Warehouse } from "../../../../shared/domain/warehouses";
 import {
   orderLabels,
   afterSaleLabels,
+  isActiveAfterSale,
   money,
   dateTime,
 } from "../../domain/types";
@@ -17,7 +18,7 @@ import { useAdminAction, localDate } from "./useAdmin";
 import { useAdminQuery, useAdminPagination, waitAge } from "./useAdminList";
 import TaskWaitFilter from "../../components/admin/TaskWaitFilter.vue";
 import { eventLabel } from "../../components/shop/commerceLabels";
-import { canOpenAdminPath } from "../../router";
+import { canOpenAdminPath } from "../../domain/adminAccess";
 import "../../styles/commerce-flow.css";
 const totalQuantity = (order: Order) =>
   order.items.reduce((total, item) => total + item.quantity, 0);
@@ -156,9 +157,7 @@ function canShip(order: Order) {
         )
       : order.items.some((item) => item.quantity > item.refundedQuantity) &&
         !shop.db.afterSales.some(
-          (a) =>
-            a.orderId === order.id &&
-            !["refunded", "rejected", "cancelled"].includes(a.status),
+          (a) => a.orderId === order.id && isActiveAfterSale(a.status),
         ))
   );
 }

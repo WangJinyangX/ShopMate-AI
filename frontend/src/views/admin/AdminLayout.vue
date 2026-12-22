@@ -24,7 +24,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import "element-plus/dist/index.css";
 import "../../styles/admin.css";
 import { useShop } from "../../stores/shop";
-import { canOpenAdminPath } from "../../router";
+import { canOpenAdminPath } from "../../domain/adminAccess";
 import { useCommerceMode } from "../../services/commerceMode";
 const shop = useShop(),
   route = useRoute(),

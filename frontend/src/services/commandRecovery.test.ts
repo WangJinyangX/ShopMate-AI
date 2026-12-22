@@ -373,3 +373,45 @@ it("clears the generic checkout marker when the original order lookup confirms s
     JSON.parse(sessionStorage.getItem("shopmate:pending-commands")!),
   ).toEqual([]);
 });
+
+it.each([
+  ["createOrder", null, "confirmed-order"],
+  ["retireCheckout", "", null],
+] as const)(
+  "keeps %s recoverable when a successful response has an invalid result",
+  async (method, invalid, confirmed) => {
+    const userSnapshot = {
+      ...snapshot(),
+      sessions: {
+        user: { id: "u1", role: "user", name: "林小满" },
+        admin: null,
+      },
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(userSnapshot))
+      .mockResolvedValueOnce(json({ result: invalid }))
+      .mockResolvedValueOnce(json(userSnapshot))
+      .mockResolvedValueOnce(json({ found: true, result: confirmed }))
+      .mockResolvedValueOnce(json(userSnapshot));
+    vi.stubGlobal("fetch", fetch);
+    const repository = await import("./repository"),
+      { api, getPendingCommands } = await import("./api");
+    const input = { quoteId: "quote-1", requestId: "checkout-request-1" };
+    await repository.refreshState("user");
+    await expect(api[method](input)).rejects.toMatchObject({
+      outcome: "unknown",
+    });
+    const { requestId } = JSON.parse(fetch.mock.calls[1]![1].body);
+    expect(getPendingCommands()).toMatchObject([{ method, requestId }]);
+    await repository.refreshState("user");
+    await expect(api[method](input)).resolves.toBe(confirmed);
+    expect(fetch.mock.calls[3]![0]).toBe(
+      `/api/requests/${requestId}?method=${method}&role=user`,
+    );
+    expect(
+      fetch.mock.calls.filter(([, init]) => init.method === "POST"),
+    ).toHaveLength(1);
+    expect(getPendingCommands()).toEqual([]);
+  },
+);

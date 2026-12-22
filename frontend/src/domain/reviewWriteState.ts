@@ -1,3 +1,4 @@
+import { isActiveAfterSale } from "./types";
 import type { Order, OrderItem, Review, AfterSale } from "./types";
 // This is presentation guidance; the server authoritatively rechecks submission.
 export function reviewWriteReason(
@@ -30,7 +31,7 @@ export function reviewWriteReason(
       (a) =>
         a.orderId === order.id &&
         a.userId === order.userId &&
-        ["requested", "approved", "returning", "received"].includes(a.status),
+        isActiveAfterSale(a.status),
     )
   )
     return "售后处理中，暂不可评价";

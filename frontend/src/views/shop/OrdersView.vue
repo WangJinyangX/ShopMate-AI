@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useShop } from "../../stores/shop";
 import { api, getCollectionPage } from "../../services/api";
 import {
+  isActiveAfterSale,
   money,
   dateTime,
   orderLabels,
@@ -75,9 +76,7 @@ function confirm(id: string) {
 }
 function activeAfterSale(id: string) {
   return shop.db.afterSales.some(
-    (a) =>
-      a.orderId === id &&
-      ["requested", "approved", "returning", "received"].includes(a.status),
+    (a) => a.orderId === id && isActiveAfterSale(a.status),
   );
 }
 async function reorder(id: string) {

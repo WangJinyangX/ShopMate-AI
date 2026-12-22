@@ -1,5 +1,5 @@
 import type { Database, Role, Session } from "../domain/types";
-import { readCatalogueQuery } from "../domain/catalogue";
+import { PAGE_SIZE, readCatalogueQuery } from "../domain/catalogue";
 import type { LocationQuery } from "vue-router";
 import type { MemberSummary } from "../../../shared/domain/operations";
 const emptyDatabase = (): Database => ({
@@ -124,9 +124,9 @@ export interface SyncStatus {
 }
 let syncStatus: SyncStatus = { phase: "unavailable", role: "user" };
 export const getSyncStatus = () => ({ ...syncStatus });
-export const canMutate = () => syncStatus.phase === "ready";
 export function requireFreshState() {
-  if (!canMutate()) throw new Error("最新数据尚未同步，请重新连接后操作");
+  if (syncStatus.phase !== "ready")
+    throw new Error("最新数据尚未同步，请重新连接后操作");
 }
 export class RequestError extends Error {
   outcome: "rejected" | "unknown" | "read-failed";
@@ -348,7 +348,7 @@ export async function refreshState(role: Role = scope) {
           const params = new URLSearchParams({
             role,
             page: String(routeQuery.page ?? 1),
-            pageSize: routePath === "/products" ? "12" : "10",
+            pageSize: routePath === "/products" ? String(PAGE_SIZE) : "10",
           });
           if (
             role === "admin" &&

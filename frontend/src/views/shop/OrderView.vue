@@ -4,6 +4,7 @@ import { useRoute } from "vue-router";
 import { useShop } from "../../stores/shop";
 import { api } from "../../services/api";
 import {
+  isActiveAfterSale,
   money,
   dateTime,
   orderStatusLabel,
@@ -41,9 +42,7 @@ const shop = useShop(),
   { busy, error, notice, run } = useAction();
 const activeAfterSale = computed(() =>
   shop.db.afterSales.some(
-    (a) =>
-      a.orderId === order.value?.id &&
-      ["requested", "approved", "returning", "received"].includes(a.status),
+    (a) => a.orderId === order.value?.id && isActiveAfterSale(a.status),
   ),
 );
 const quantities = reactive<Record<string, number>>({});

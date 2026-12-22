@@ -12,7 +12,7 @@ import {
   transaction,
   initialDatabase,
 } from "./database";
-import { HttpError } from "./auth";
+import { HttpError, requireThat } from "./errors";
 import { audit, enqueue } from "./runtime";
 import { enqueueNotification, enqueueShipment } from "./production/external";
 import { shopMode } from "./production/config";
@@ -21,6 +21,7 @@ import { releaseSnapshot } from "./storage";
 import { defaultWarehouseId } from "../../shared/domain/warehouses";
 import { pendingStock, stockRow } from "./warehouse-stock";
 
+export { requireThat };
 export const context = new AsyncLocalStorage<{
   sql: DatabaseSync;
   user: Session | null;
@@ -37,12 +38,6 @@ export const clone = <T>(value: T): T => structuredClone(value);
 export const id = (prefix: string) =>
   prefix + crypto.randomUUID().replaceAll("-", "");
 export const now = () => new Date().toISOString();
-export function requireThat(
-  condition: unknown,
-  message: string,
-): asserts condition {
-  if (!condition) throw new HttpError(400, message);
-}
 export const integer = (n: number, min = 0) =>
   Number.isSafeInteger(n) && n >= min;
 export const text = (s: string, max = 500) =>

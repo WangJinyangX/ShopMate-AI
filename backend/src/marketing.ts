@@ -1,11 +1,7 @@
 import { checkVersion } from "./versions";
 import type { ShopApi } from "../../shared/domain/api";
 import { reviewState } from "../../shared/domain/reviews";
-import type {
-  Database,
-  PublicReviews,
-  CouponInput,
-} from "../../shared/domain/types";
+import { isActiveAfterSale, type CouponInput } from "../../shared/domain/types";
 import {
   admin,
   id,
@@ -15,63 +11,6 @@ import {
   transact,
   userId,
 } from "./repository";
-
-export const activeAfterSale = (status: string) =>
-  !["cancelled", "rejected", "refunded"].includes(status);
-export function reviewEligible(
-  db: Database,
-  review: Database["reviews"][number],
-) {
-  const order = db.orders.find(
-    (o) => o.id === review.orderId && o.userId === review.userId,
-  );
-  const line = order?.items.find(
-    (i) => i.id === review.orderItemId && i.productId === review.productId,
-  );
-  return !!line && line.refundedQuantity < line.quantity;
-}
-export function publicReviews(
-  db: Database,
-  productId: string,
-  requestedPage = 1,
-): PublicReviews {
-  const visible = db.reviews
-    .filter(
-      (r) =>
-        r.productId === productId && reviewState(db.orders, r) === "visible",
-    )
-    .sort(
-      (a, b) =>
-        b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
-    );
-  const pages = Math.max(1, Math.ceil(visible.length / 10));
-  const page = Math.min(
-    Number.isSafeInteger(requestedPage) && requestedPage > 0
-      ? requestedPage
-      : 1,
-    pages,
-  );
-  return {
-    total: visible.length,
-    page,
-    pages,
-    averageRating: visible.length
-      ? Math.round(
-          (visible.reduce((n, r) => n + r.rating, 0) / visible.length) * 10,
-        ) / 10
-      : 0,
-    items: visible.slice((page - 1) * 10, page * 10).map((r) => {
-      const name = db.users.find((u) => u.id === r.userId)?.name ?? "用户";
-      return {
-        id: r.id,
-        displayName: `${Array.from(name)[0] ?? "用"}**`,
-        rating: r.rating,
-        content: r.content,
-        createdAt: r.createdAt,
-      };
-    }),
-  };
-}
 
 export const marketingApi: Pick<
   ShopApi,
@@ -187,7 +126,7 @@ export const marketingApi: Pick<
       );
       requireThat(
         !db.afterSales.some(
-          (s) => s.orderId === order.id && activeAfterSale(s.status),
+          (s) => s.orderId === order.id && isActiveAfterSale(s.status),
         ),
         "售后处理中暂不可评价",
       );
@@ -223,8 +162,9 @@ export const marketingApi: Pick<
       admin();
       const review = db.reviews.find((r) => r.id === reviewId);
       requireThat(review && !review.deleted, "评价不存在或已被用户删除");
+      const state = reviewState(db.orders, review);
       requireThat(
-        reviewEligible(db, review),
+        state === "visible" || state === "hidden",
         "评价仅保留历史，不能恢复或隐藏公开展示",
       );
       review.hidden = hidden;

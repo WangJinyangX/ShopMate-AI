@@ -15,8 +15,7 @@ import {
   addressProvince,
   canonicalProvince,
 } from "../../shared/domain/delivery-province";
-import { now, requireThat } from "./repository";
-import { HttpError } from "./errors";
+import { HttpError, requireThat } from "./errors";
 import type { DatabaseSync } from "node:sqlite";
 
 export const defaultWarehouse = (): Warehouse => ({
@@ -98,7 +97,7 @@ export function stockRow(
 export function pendingStock(
   db: Database,
   excludeOrderId?: string,
-  at = now(),
+  at = new Date().toISOString(),
 ) {
   const reserved = new Map<string, number>();
   for (const order of db.orders) {

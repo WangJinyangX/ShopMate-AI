@@ -1,3 +1,4 @@
+import { queryPublicReviews } from "./review-query";
 import { dashboard } from "./dashboard";
 import { shopMode } from "./production/config";
 import type { Express, Request } from "express";
@@ -553,6 +554,9 @@ export function registerReadRoutes(app: Express, sql: DatabaseSync) {
     } finally {
       releaseSnapshot(db);
     }
+  });
+  app.get("/api/products/:id/reviews", (req, res) => {
+    res.json(queryPublicReviews(sql, req.params.id, Number(req.query.page)));
   });
   app.get("/api/products/:id/delivery-estimate", (req, res) => {
     const { sku, province, quantity } = z
