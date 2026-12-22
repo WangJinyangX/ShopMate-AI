@@ -149,10 +149,15 @@ export const supportApi: Pick<
         if (product) answer.productIds = [product.id];
       } else {
         const budgetMatch = message.match(/(\d+(?:\.\d{1,2})?)\s*元/);
-        const budget = budgetMatch ? Number(budgetMatch[1]) * 100 : Infinity;
+        const budget = budgetMatch
+          ? Math.round(Number(budgetMatch[1]) * 100)
+          : Infinity;
         const keywords = message
           .replace(/[，。！？、\s]/g, "")
-          .replace(/推荐|想买|有没有|帮我|以下|以内|预算|\d+元/g, "")
+          .replace(
+            /推荐|想买|有没有|帮我|以下|以内|预算|\d+(?:\.\d{1,2})?元/g,
+            "",
+          )
           .trim();
         const products = db.products
           .filter(

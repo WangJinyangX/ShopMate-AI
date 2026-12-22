@@ -124,3 +124,15 @@ it.each(["demo", "production"] as const)(
     ).toBe("waiting");
   },
 );
+it("includes the last sellable unit exactly at a fractional yuan budget", async () => {
+  const db = readDatabase(sql);
+  db.products[0]!.skus[0]!.price = 230;
+  writeDatabase(sql, db);
+  const id = await chat();
+  expect((await send(id, "预算2.30元，推荐无线头戴耳机")).productIds).toEqual([
+    "p01",
+  ]);
+  expect(
+    (await send(id, "预算2.29元，推荐无线头戴耳机")).productIds ?? [],
+  ).toEqual([]);
+});
