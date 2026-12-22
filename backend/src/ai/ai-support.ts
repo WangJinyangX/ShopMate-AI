@@ -1286,6 +1286,7 @@ async function processBudgetedSupportRun(
           ? "按当前预算和条件暂时没有找到有货商品。要放宽预算，还是调整选购条件？"
           : renderGroundedAnswer({
               kind: replyKind,
+              question,
               presentation,
               sources: factual ? sources : [],
               products,

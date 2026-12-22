@@ -220,6 +220,56 @@ it("acknowledges an AI cancellation with a payment hold without reporting comple
   expect(String(notifications[0]!.payload)).not.toContain("订单已取消");
 });
 
+it.each(["p01-s1", "p01-s10"])(
+  "identifies only exact SKU references in price and stock answers: %s",
+  async (reference) => {
+    const db = readDatabase(sql);
+    const product = db.products.find((p) => p.id === "p01")!;
+    db.orders = [];
+    Object.assign(product.skus[0]!, { name: "浅蓝", price: 6_900 });
+    Object.assign(product.skus[1]!, { name: "灰色", price: 5_900 });
+    setStock(db, product.id, "p01-s1", 3);
+    stockRow(db, db.warehouses![0]!.id, "p01", "p01-s1").committed = 1;
+    writeDatabase(sql, db);
+    const run = await queued(
+      undefined,
+      `查询商品p01规格${reference}的价格和库存`,
+    );
+    const caller = vi
+      .fn()
+      .mockResolvedValueOnce({
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          {
+            id: "details",
+            type: "function",
+            function: {
+              name: "product_details",
+              arguments: JSON.stringify({ productId: "p01" }),
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        role: "assistant",
+        content: JSON.stringify({
+          answer: "见规格",
+          productIds: ["p01"],
+          presentation: { productView: "details", focus: ["price", "stock"] },
+        }),
+      });
+    await processSupportRun(sql, run.id, caller);
+    const text = readDatabase(sql)
+      .conversations.find((c) => c.id === run.conversation_id)!
+      .messages.at(-1)!.text;
+    if (reference === "p01-s1")
+      expect(text).toContain("浅蓝（p01-s1），价格69.00元，可售库存2件");
+    else expect(text).not.toContain("p01-s1");
+    expect(text).toContain("灰色，价格59.00元");
+  },
+);
+
 it("renders a policy exception and rejects a quote that removes its negation", () => {
   const source = {
     id: "policy-test",

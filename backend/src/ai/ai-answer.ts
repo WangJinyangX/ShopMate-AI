@@ -71,8 +71,9 @@ export function renderGroundedAnswer(input: {
     name: string;
     material: string;
     description: string;
-    skus: { name: string; price: number; availableStock: number }[];
+    skus: { id: string; name: string; price: number; availableStock: number }[];
   }[];
+  question?: string;
   order?: {
     id: string;
     transactionMode?: "demo" | "production";
@@ -156,6 +157,7 @@ export function renderGroundedAnswer(input: {
     facts.push("商品对比（按当前查询到的规格）：");
   if (input.products.length && view === "recommend")
     facts.push("可选商品（仅展示当前有货且符合本轮检索价格条件的规格）：");
+  const references = new Set(input.question?.match(/[A-Za-z0-9_-]+/g));
   for (const product of input.products) {
     const parts: string[] = [];
     if (fields.includes("description")) parts.push(product.description);
@@ -165,7 +167,7 @@ export function renderGroundedAnswer(input: {
         product.skus
           .map((sku) =>
             [
-              sku.name,
+              references.has(sku.id) ? `${sku.name}（${sku.id}）` : sku.name,
               ...(fields.includes("price") ? [`价格${yuan(sku.price)}`] : []),
               ...(fields.includes("stock")
                 ? [`可售库存${sku.availableStock}件`]
