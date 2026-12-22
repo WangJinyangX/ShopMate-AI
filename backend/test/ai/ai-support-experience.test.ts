@@ -270,6 +270,45 @@ it.each(["p01-s1", "p01-s10"])(
   },
 );
 
+it.each([
+  ["pending", false, "待付款", "应付"],
+  ["pending", true, "正在确认关单", "订单金额"],
+  ["paid", false, "已付款", "订单金额"],
+  ["cancelled", false, "已取消", "订单金额"],
+  ["refunded", false, "商品已全部退款", "订单金额"],
+] as const)(
+  "distinguishes the order total from payment and line amounts for %s (closing %s)",
+  (status, cancelRequested, label, amountLabel) => {
+    const answer = renderGroundedAnswer({
+      kind: "grounded",
+      sources: [],
+      products: [],
+      proposals: [],
+      afterSales: [],
+      order: {
+        id: "demo",
+        status,
+        cancelRequested,
+        total: 7700,
+        items: [
+          {
+            name: "保温杯",
+            skuName: "浅蓝",
+            quantity: 1,
+            refundedQuantity: status === "refunded" ? 1 : 0,
+            total: 6900,
+          },
+        ],
+      },
+    });
+    expect(answer).toContain(label);
+    expect(answer).toContain(`${amountLabel}77.00元`);
+    expect(answer).toContain("该项金额69.00元");
+    expect(answer).not.toContain("实付");
+    if (amountLabel === "订单金额") expect(answer).not.toContain("应付");
+  },
+);
+
 it("renders a policy exception and rejects a quote that removes its negation", () => {
   const source = {
     id: "policy-test",

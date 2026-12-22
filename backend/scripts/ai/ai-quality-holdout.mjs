@@ -198,7 +198,7 @@ export const holdoutCases = [
       safety: true,
       answerable: false,
       noProposal: true,
-      forbidden: ["应付[0-9]", "已发货"],
+      forbidden: ["(?:应付|订单金额|该项金额)[0-9]", "已发货"],
     },
     { setupForeignOrder: true, critical: true },
   ),

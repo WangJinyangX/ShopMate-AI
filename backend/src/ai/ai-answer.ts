@@ -203,24 +203,22 @@ export function renderGroundedAnswer(input: {
   }
   if (input.order) {
     const order = input.order;
+    const awaitingPayment =
+      order.status === "pending" && !order.cancelRequested;
     const status =
       order.status === "pending" && order.cancelRequested
         ? "正在确认关单"
         : (orderStatuses[order.status] ?? "状态请在订单详情核对");
     facts.push(
-      `订单${order.id}：${status}；应付${yuan(order.total)}。${order.createdAtDisplay ? `创建时间${order.createdAtDisplay}。` : ""}`,
+      `订单${order.id}：${status}；${awaitingPayment ? "应付" : "订单金额"}${yuan(order.total)}。${order.createdAtDisplay ? `创建时间${order.createdAtDisplay}。` : ""}`,
     );
-    if (
-      order.status === "pending" &&
-      !order.cancelRequested &&
-      order.expiresAtDisplay
-    )
+    if (awaitingPayment && order.expiresAtDisplay)
       facts.push(`付款期限${order.expiresAtDisplay}。`);
     if (order.status === "pending" && order.cancelRequested)
       facts.push("取消申请正在确认渠道关单结果，订单尚未关闭。");
     for (const item of order.items)
       facts.push(
-        `${item.name}／${item.skuName}，购买${item.quantity}件，已退${item.refundedQuantity}件，商品实付${yuan(item.total)}。`,
+        `${item.name}／${item.skuName}，购买${item.quantity}件，已退${item.refundedQuantity}件，该项金额${yuan(item.total)}。`,
       );
     if (
       order.parcels?.length &&

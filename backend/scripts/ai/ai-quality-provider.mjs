@@ -159,7 +159,7 @@ export function syntheticChat(messages) {
           { orderId: response.id },
         );
       return final(
-        `订单${response.id}：${status}；应付${response.total / 100}元；创建时间${response.createdAtDisplay}。模拟物流尚未发货，无签收记录。${response.afterSales?.length ? "售后申请待审核。" : ""}`,
+        `订单${response.id}：${status}；订单金额${response.total / 100}元；创建时间${response.createdAtDisplay}。模拟物流尚未发货，无签收记录。${response.afterSales?.length ? "售后申请待审核。" : ""}`,
         { orderId: response.id },
       );
     }

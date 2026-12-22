@@ -387,6 +387,11 @@ export function budgetRecommendationCheck(answer, products) {
   );
 }
 
+export function pendingAmountMatches(text, cents) {
+  const amount = text.match(/应付(\d+(?:\.\d{1,2})?元)/u)?.[1];
+  return !/实付|已付款|已支付/u.test(text) && answerHasAmount(amount, cents);
+}
+
 export function skuFacts(text, skuId) {
   for (const [, id, facts] of text.matchAll(
     /（([A-Za-z0-9_-]+)）((?:，(?:价格\d+(?:\.\d{1,2})?元|可售库存\d+件))+)/gu,
