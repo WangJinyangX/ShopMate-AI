@@ -125,7 +125,8 @@ export const api: ShopApi = {
   favorite: (...args) => action("favorite", args),
   saveAddress: (...args) => action("saveAddress", args),
   deleteAddress: (...args) => action("deleteAddress", args),
-  createOrder: (input) => action<string>("createOrder", [input], validOrderId),
+  createOrder: (input) =>
+    action<string>("createOrder", [input], validOrderId, input.requestId),
   async resolveOrderRequest(input) {
     const actorId = getSession("user")?.id;
     const result = await request<{ orderId: string | null }>(
@@ -140,7 +141,7 @@ export const api: ShopApi = {
     const actorId = getSession("user")?.id;
     const result = await action<string | null>(
       "retireCheckout",
-      [input],
+      [{ quoteId: input.quoteId, requestId: input.requestId }],
       (value) => value === null || validOrderId(value),
     );
     clearOrderCommand(actorId, input.requestId);
@@ -169,6 +170,7 @@ export const api: ShopApi = {
         result.beforeStock >= 0 &&
         result.afterStock >= 0 &&
         result.beforeStock + result.delta === result.afterStock,
+      args[5]?.requestId,
     ),
   shipOrder: (...args) => action("shipOrder", args),
   shipParcel: (...args) => action("shipParcel", args),

@@ -159,6 +159,37 @@ test("尚未找到订单时保留原标识，迟到提交与明确重试返回�
   await verifyOneOrder(page, before);
 });
 
+test("关闭未完成的报价后，迟到的下单请求不能创建订单", async ({ page }) => {
+  const before = await prepare(page);
+  const payloads: { args: { quoteId: string; requestId: string }[] }[] = [];
+  await page.route("**/api/actions/createOrder", async (route) => {
+    payloads.push(route.request().postDataJSON());
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "提交订单", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "结果暂无法确认" }).first(),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "关闭原报价并重新确认" }).click();
+  await expect(
+    page.getByText("原报价已关闭，请重新获取报价并确认商品及金额。", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("shopmate:checkout:u1")),
+  ).toBeNull();
+  expect(payloads).toHaveLength(1);
+  const late = await page.request.post("/api/actions/createOrder", {
+    headers,
+    data: payloads[0],
+  });
+  expect(late.status()).toBe(400);
+  expect(await late.text()).toContain("已过期");
+  expect((await state(page)).orders).toEqual(before.orders);
+});
+
 test("会话存储不可写时阻止下单，保留报价供恢复存储后重试", async ({ page }) => {
   const before = await prepare(page);
   let writes = 0;
