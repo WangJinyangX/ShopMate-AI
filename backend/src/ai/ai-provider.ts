@@ -10,8 +10,11 @@ export class ProviderError extends Error {
     super(code);
   }
 }
-export function redactCustomerText(text: string) {
-  return text
+export function redactCustomerText(
+  text: string,
+  ownsOrder?: (id: string) => boolean,
+) {
+  const masked = text
     .replace(
       /(?:收件地址|详细地址|住址)\s*[:：]\s*[^，。！？、;；\n]+/gu,
       "地址：[已隐藏]",
@@ -23,7 +26,22 @@ export function redactCustomerText(text: string) {
     .replace(
       /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,253}\.[A-Z]{2,63}\b/giu,
       "[邮箱已隐藏]",
+    );
+  // An SM order UUID can contain a phone- or ID-shaped run of digits.
+  // Mask addresses and email first, including any order ID embedded in them.
+  if (!ownsOrder) return redactNumbers(masked);
+  return masked
+    .split(
+      /(?<![A-Za-z0-9])(SM[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15})(?![A-Za-z0-9])/gu,
     )
+    .map((part, index) =>
+      index % 2 === 1 && ownsOrder(part) ? part : redactNumbers(part),
+    )
+    .join("");
+}
+
+function redactNumbers(text: string) {
+  return text
     .replace(/(?<!\d)\d{17}[\dXx](?!\d)/gu, "[证件号码已隐藏]")
     .replace(
       /(?<!\d)(?:\+?86[\s-]?)?1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?!\d)/gu,

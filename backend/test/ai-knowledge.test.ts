@@ -18,13 +18,8 @@ import {
   sourcesStillValid,
   startKnowledgeWorker,
 } from "../src/ai/ai-knowledge";
-import {
-  tokenize,
-  splitSections,
-  cosineRank,
-  mergeCosineRanks,
-  parseDocument,
-} from "../src/ai/ai-document-worker";
+import { tokenize, cosineRank, mergeCosineRanks } from "../src/ai/ai-retrieval";
+import { splitSections, parseDocument } from "../src/ai/ai-document-worker";
 
 let sql: DatabaseSync,
   server: Server,

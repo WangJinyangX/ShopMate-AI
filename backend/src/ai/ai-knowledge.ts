@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import type { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
-import { fork, type ChildProcess, type Serializable } from "node:child_process";
+import { fork, type Serializable } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,11 +12,8 @@ import { transaction } from "../database";
 import { aiConfig, embed, rerank, redactCustomerText } from "./ai-provider";
 import { reserveProviderRequest, withProviderBudget } from "./ai-budget";
 import { integerSetting } from "../config";
-import {
-  tokenize,
-  type DocumentSection,
-  type KnowledgeChunk,
-} from "./ai-document-worker";
+import { tokenize } from "./ai-retrieval";
+import type { DocumentSection, KnowledgeChunk } from "./ai-document-worker";
 
 export interface KnowledgeSource {
   id: string;
@@ -437,7 +434,6 @@ export function registerKnowledgeRoutes(
   });
 }
 
-const workerChildren = new Set<ChildProcess>();
 async function runWorker<T>(
   sql: DatabaseSync,
   input: unknown,
@@ -486,7 +482,6 @@ async function runWorker<T>(
       stdio: ["ignore", "ignore", "ignore", "ipc"],
     },
   );
-  workerChildren.add(child);
   child.once("exit", () => {
     void rm(temporary, {
       recursive: true,
@@ -502,7 +497,6 @@ async function runWorker<T>(
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", cancel);
-      workerChildren.delete(child);
       if (error) {
         child.kill("SIGTERM");
         const kill = setTimeout(() => child.kill("SIGKILL"), 1500);
