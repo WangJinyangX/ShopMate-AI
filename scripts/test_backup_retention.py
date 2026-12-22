@@ -52,7 +52,7 @@ class RetentionSafetyTests(unittest.TestCase):
                 if case == "assets":
                     Path(str(older) + ".assets").mkdir()
                 if case == "replica":
-                    Path(str(older) + ".recovery-point.json").write_text("{}")
+                    (directory / "snapshot.sqlite.recovery-point.json").write_text("{}")
 
                 def inspect(args, **kwargs):
                     latest = Path(args[-1]) == newer

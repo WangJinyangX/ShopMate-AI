@@ -15,7 +15,7 @@ from windows_recycle import checked_path, hidden_process_options, recycle_paths
 
 def require_pair_directory(directory: Path):
     for suffix in (".assets", ".recovery-point.json"):
-        if any(directory.glob("shopmate-*.sqlite" + suffix)):
+        if any(directory.glob("*" + suffix)):
             raise RuntimeError("Use complete recovery set retention for this directory")
 
 
