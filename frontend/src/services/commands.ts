@@ -103,6 +103,7 @@ export async function action<T>(
   method: string,
   args: unknown[],
   validate?: (value: T) => boolean,
+  businessRequestId?: string,
 ): Promise<T> {
   requireFreshState();
   args = JSON.parse(JSON.stringify(args)) as unknown[];
@@ -177,12 +178,6 @@ export async function action<T>(
         : "原请求结果尚未确认，不能更改参数再次提交；请先核对上次提交或使用原参数重试",
     );
   }
-  const businessRequestId =
-    method === "adjustStock"
-      ? (args[5] as { requestId?: string } | undefined)?.requestId
-      : method === "createOrder"
-        ? (args[0] as { requestId?: string } | undefined)?.requestId
-        : undefined;
   const marker = previous ?? {
     fingerprint,
     requestId: businessRequestId ?? crypto.randomUUID(),
