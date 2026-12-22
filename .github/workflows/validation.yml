@@ -286,6 +286,8 @@ jobs:
       - name: Load the validated images
         run: gzip -dc .delivery/container-release/validated-images.tar.gz | docker load
       - name: Collect corresponding container sources and notices
+        env:
+          SHOPMATE_PATCH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/collect-container-sources.py --api shopmate-ai-api:acceptance --web shopmate-ai-web:acceptance --output .delivery/container-sources
           tar --exclude='container-sources/alpine/*/src' -C .delivery -czf container-sources.tar.gz container-sources

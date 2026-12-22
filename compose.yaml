@@ -58,6 +58,7 @@ services:
     image: ${WEB_IMAGE:-shopmate-ai-web:local}
     build:
       context: .
+      dockerfile: frontend/Dockerfile
       args:
         VCS_REF: ${VCS_REF:-local}
         ALPINE_MIRROR: ${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}

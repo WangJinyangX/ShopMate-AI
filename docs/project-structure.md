@@ -6,11 +6,11 @@
 
 ```text
 ShopMate-AI/
+├── AGENTS.md                 开发约束、契约与验证入口
 ├── README.md                 首次部署、能力边界和主要入口
 ├── .env.example              演示配置模板，实际配置放在 .env
 ├── .env.production.example   生产配置模板，实际配置放在 .env.production
 ├── compose.yaml              日常 API/Web 编排
-├── Dockerfile                前端构建及 Nginx 镜像
 ├── backend/
 │   ├── Dockerfile            API 镜像及 PDF 工具
 │   ├── src/                  HTTP、业务事务、SQLite、AI 与维护逻辑
@@ -22,6 +22,7 @@ ShopMate-AI/
 │   ├── test/                 单元/HTTP 测试及合成 AI 文档样例
 │   └── package*.json         后端依赖、锁文件与 npm 命令
 ├── frontend/
+│   ├── Dockerfile            前端构建及 Nginx 镜像
 │   ├── src/                  页面、组件、状态、请求恢复和样式
 │   ├── public/               商品图片、来源元数据和字体许可
 │   ├── e2e/                  Playwright 浏览器测试与辅助代码
@@ -47,9 +48,9 @@ ShopMate-AI/
 
 ## 前端源码阅读顺序
 
-1. 从 `frontend/src/main.ts` 和 `App.vue` 看应用初始化，再读 `router.ts`，了解商城、后台、登录与路由权限入口。
+1. 从 `frontend/src/main.ts` 和 `App.vue` 看应用初始化，再读 `router.ts`，了解商城、后台与登录入口。后台页面和路由共用 `domain/adminAccess.ts` 判断导航权限。
 2. 读 `shared/domain/types.ts`、`api.ts`，掌握两端约定；`shared/domain/seed.ts` 是演示商品和业务初始数据。
-3. 读 `frontend/src/services/repository.ts`、`api.ts`，理解分领域数据获取、身份与路由范围、缓存同步、请求标识及未知结果恢复。`checkoutRecovery.ts`、`stockRecovery.ts` 处理具体流程恢复，`support.ts` 和 `supportDocuments.ts` 对接客服与知识文档。
+3. 读 `frontend/src/services/repository.ts`、`api.ts` 和负责幂等命令与结果核对的 `commands.ts`，理解分领域数据获取、身份与路由范围、缓存同步、请求标识及未知结果恢复。`checkoutRecovery.ts`、`stockRecovery.ts` 处理具体流程恢复，`support.ts` 和 `supportDocuments.ts` 对接客服与知识文档。
 4. 读 `frontend/src/stores/shop.ts`，看页面如何订阅数据与会话。业务页面分别在 `views/shop/` 和 `views/admin/`，通用商城组件在 `components/shop/`，后台图片编辑在 `components/admin/`。经营工作台的员工与采购表格分别由 `StaffManagementPanel.vue` 和 `PurchaseOrdersPanel.vue` 展示，表单、权限及请求恢复仍由父页面管理。
 5. `frontend/src/domain/` 除契约入口外还包含金额、优惠券、财务、售后和评价等界面计算。公共样式从 `style.css` 进入，商城、后台及业务流程样式在 `styles/`。
 
@@ -59,13 +60,13 @@ ShopMate-AI/
 
 1. `backend/src/index.ts`：打开数据库、初始化管理员、启动 HTTP 服务、定时任务、AI 工作器和自动备份，并处理退出。
 2. `app.ts`、`read-routes.ts`：请求来源、认证、权限、参数校验、分领域读取及业务操作入口。相关规则在 `auth.ts`、`permissions.ts`、`validation.ts`。
-3. `repository.ts`、`database.ts`、`storage.ts`、`migration.ts`：请求上下文、事务、数据读写、关系存储与迁移；版本常量在 `versions.ts`。
-4. `commerce.ts`、`commerce-rules.ts`、`stock-availability.ts`：订单、库存及售后；`catalog.ts` 管商品分类，`marketing.ts` 管营销与会员，`operations.ts` 管采购、仓储及经营管理，`dashboard.ts` 汇总经营概览，`support.ts` 管规则与人工客服。财务核对模块位于 `reconciliation/`，其中 `reconciliation.ts` 负责精确聚合与核对，`reconciliation-reader.ts`、`reconciliation-worker.ts` 将文件库核对放到独立只读进程。
-5. `ai/` 集中管理 AI 客服。`ai-support.ts`、`ai-knowledge.ts`、`ai-provider.ts`、`ai-schema.ts`：AI 会话、提案与确认、文档检索、供应商调用和结构校验；文档工作进程入口为 `ai-document-worker.ts`。`ai-answer.ts` 从服务端证据生成事实文案，`ai-budget.ts` 管理北京时间每日配额及工作进程额度协议。
+3. `repository.ts`、`database.ts`、`storage.ts`、`migration.ts`：请求上下文、事务、数据读写、关系存储与迁移；并发版本检查在 `versions.ts`，业务版本常量在 `migration.ts`。
+4. `commerce.ts`、`commerce-rules.ts`、`stock-availability.ts`：订单、库存及售后；`catalog.ts` 管商品分类，`marketing.ts` 管营销与会员，`review-query.ts` 为公开评价与后台筛选提供一致的可见性查询，`operations.ts` 管采购、仓储及经营管理，`dashboard.ts` 汇总经营概览，`support.ts` 管规则与人工客服。财务核对模块位于 `reconciliation/`，其中 `reconciliation.ts` 负责精确聚合与核对，`reconciliation-reader.ts`、`reconciliation-worker.ts` 将文件库核对放到独立只读进程。
+5. `ai/` 集中管理 AI 客服。`ai-support.ts`、`ai-knowledge.ts`、`ai-provider.ts`、`ai-schema.ts`：AI 会话、提案与确认、文档检索、供应商调用和结构校验；`ai-shopping.ts` 管理预算、配送地区与可售规格，`ai-retrieval.ts` 提供分词及向量排序，文档工作进程入口为 `ai-document-worker.ts`。`ai-answer.ts` 从服务端证据生成事实文案，`ai-budget.ts` 管理北京时间每日配额及工作进程额度协议。
 6. `runtime.ts`、`jobs.ts` 管审计、命令结果和持久化任务；`diagnostics.ts` 管受限诊断；维护命令在 `maintenance.ts`。`backup/` 下的 `automatic-backup.ts`、`backup-worker.ts`、`backup-state.ts` 管理自动备份调度、子进程和备份状态。`admin-password.ts` 是管理员密码维护入口。
 7. `production/` 管真实支付与退款、渠道对账、账号验证/MFA、商家协议、物流通知、图片资产与远端备份。读前先核对[架构边界](architecture.md)及[接口总览](api.md)，避免将演示交易入口当作真实渠道 API。
 
-沿一个功能定位相关测试即可：后端在 `backend/test/`，前端逻辑测试与源码同目录，页面流程在 `frontend/e2e/`。日常验证命令见[开发与运维](development.md#验证命令)。
+沿一个功能定位相关测试即可：后端在 `backend/test/`，前端逻辑测试与源码同目录，页面流程在 `frontend/e2e/`，服务和夹具通过该目录的 `database.ts` 选择同一个隔离测试库。日常验证命令见[开发与运维](development.md#验证命令)。
 
 ## 后端脚本索引
 
@@ -91,6 +92,7 @@ ShopMate-AI/
 | `stability-load.ts`                                                | 有思考时间的多用户交易负载与耐久验收，校验独立 Compose 项目和端口，见[稳定性专项](acceptance/stability-hardening.md)                |
 | `stability-provider.ts`                                            | 隔离网络中的故障供应商，轮换返回 429、无效 JSON、超时和 503，用于故障隔离验证                                                       |
 | `ai-quality.mjs`、`ai-quality-cases.mjs`、`ai-quality-holdout.mjs` | 40 条协议契约与 18 条独立任务，记录事实、来源、权限、确认结果与解决率，见 [AI 质量验证](ai-quality.md)                              |
+| `ai-eval-cost.mjs`、`ai-eval-fixture.ts`                           | 真实评测的费用计算与隔离业务夹具                                                                                                    |
 | `ai-eval-report.mjs`                                               | 生成含任务耗时的模型对照和匿名答卷，汇总 API 日志中的模型请求、token 与估算费用                                                     |
 | `reconciliation-load.ts`                                           | 显式启用后创建独立文件库，测量历史数据增长时的真实核对接口与重叠健康探测，不访问日常库                                              |
 | `ai-quality-provider.mjs`、`ai-acceptance-provider.mjs`            | 确定性假服务与真实评测预算代理。真实批次默认最多 100 次、20 分钟，共用实验的 400 次与 10 美元预留上限                               |
@@ -101,13 +103,13 @@ ShopMate-AI/
 
 ## 前端脚本索引
 
-| 脚本                                | 用途与输出                                                                                                                                 |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `frontend/scripts/capture.mjs`      | 拍摄商城、商品和已登录后台截图，要求管理员凭据；商城图写入已跟踪的 `docs/screenshots/`，商品与后台预览图仅本地生成并被 `.gitignore` 忽略   |
-| `frontend/scripts/capture-auth.mjs` | 拍摄用户登录、后台登录和手机注册页面；写入 `docs/screenshots/`                                                                             |
-| `frontend/scripts/audit-pages.mjs`  | `before`/`after` 页面截图与布局测量，输出到被忽略的 `.taste-skill/page-audit/`；会操作账号、订单、咨询等流程，应使用独立验收部署及测试账号 |
+| 脚本                                | 用途与输出                                                                                                                                                                    |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend/scripts/capture.mjs`      | 拍摄商城、商品和已登录后台截图，要求管理员凭据；商城图写入已跟踪的 `docs/screenshots/`，商品与后台预览图仅本地生成并被 `.gitignore` 忽略                                      |
+| `frontend/scripts/capture-auth.mjs` | 拍摄用户登录、后台登录和手机注册页面；写入 `docs/screenshots/`                                                                                                                |
+| `frontend/scripts/audit-pages.mjs`  | `before`/`after` 页面截图与布局测量，输出到被忽略的 `.taste-skill/page-audit/`；会操作账号、订单、咨询等流程，必须显式指定 `PLAYWRIGHT_BASE_URL` 并使用独立验收部署及测试账号 |
 
-这些工具使用 Playwright，Windows 默认启动 Edge。目标地址可由 `PLAYWRIGHT_BASE_URL` 指定，参数与凭据要求以脚本为准；界面复审的历史操作入口见[归档报告](archive/ui-review.md)。
+`frontend/scripts/check-format.mjs` 负责 Git 文件范围内的格式检查。上述截图工具使用 Playwright，Windows 默认启动 Edge。目标地址可由 `PLAYWRIGHT_BASE_URL` 指定，参数与凭据要求以脚本为准；界面复审的历史操作入口见[归档报告](archive/ui-review.md)。
 
 根目录的 `scripts/check-docs.mjs` 是文档维护脚本：执行 `node scripts/check-docs.mjs`，检查 Git 跟踪和未忽略 Markdown 中本地 Markdown 链接及 HTML 图片/链接的目标文件是否存在，发现缺失则返回失败。它不检查锚点或外部网站可访问性。
 
@@ -122,13 +124,15 @@ Windows 宿主机的 `scripts/retain_latest_backup.py` 验证备份后保留最�
 | 文件                                                              | 职责与组合                                                                                              |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `compose.yaml`                                                    | 日常 API/Web、业务数据卷、备份绑定目录、资源限制和本机入口；首次部署见[README](../README.md)            |
-| `Dockerfile`                                                      | 多阶段构建前端，用 `deploy/nginx.conf` 托管产物                                                         |
+| `frontend/Dockerfile`                                             | 多阶段构建前端，用 `deploy/nginx.conf` 托管产物                                                         |
 | `backend/Dockerfile`                                              | API 运行镜像，包含后端脚本、共享代码及 PDF 解析工具                                                     |
 | `deploy/nginx.conf`                                               | 静态资源、前端路由回退、API 代理与 Web 健康入口                                                         |
 | `deploy/compose.acceptance.yaml`                                  | 叠加日常编排用于独立功能/故障验收，隔离镜像标签与备份卷，关闭请求日志和自动备份；可选开启历史命令兼容   |
 | `deploy/compose.production-load.yaml`                             | 叠加日常编排用于保留日志和自动备份的独立负载验收，要求专用备份目录；不与 `compose.acceptance.yaml` 叠加 |
 | `deploy/compose.stability.yaml`                                   | 在日常编排与 `compose.production-load.yaml` 后叠加，加入故障供应商及独立备份副本目录                    |
 | `deploy/compose.quality.yaml`、`deploy/compose.quality-live.yaml` | 分别在独立功能验收上叠加协议假服务或有持久预算的真实模型代理；真实模式消耗模型额度                      |
+
+`deploy/compose.production.yaml` 是独立生产入口，按[生产配置](production.md)提供自己的配置文件和挂载。`deploy/compose.external-acceptance.yaml` 独立启动 Mailpit 与 S3Mock，供协议集成测试使用。
 
 覆盖文件仍需显式独立项目名、端口、访问源、镜像标签、数据卷和备份路径；具体命令保留在对应验收报告，不以文件名推断部署安全。`.github/workflows/validation.yml` 执行文档链接、后端、前端、依赖审计及隔离容器验证。
 
@@ -149,5 +153,3 @@ Windows 宿主机的 `scripts/retain_latest_backup.py` 验证备份后保留最�
 | `docs/qa/`、`docs/screenshots/`、`docs/releases/`、`docs/acceptance/`、`backend/test/fixtures/ai/`       | 已跟踪的报告证据、界面图片、发布与验收记录和合成测试输入，继续保留                                                         |
 
 本地清理以可重建的构建和测试输出为主；数据库、环境配置、备份、回滚材料和报告引用文件需要先核对用途与引用。后续新增当前操作说明放在 `docs/` 根目录，版本发布与维护记录放 `docs/releases/`，分阶段验收与专项负载报告放 `docs/acceptance/`，已完成阶段的记录放 `docs/archive/`，并更新[文档导航](README.md)。
-
-2026-10-20 结构整理时，清理了本地 `frontend/dist/`、`test-results/`、`test-results-container/`、`test-results-operations/` 四个生成目录，共 139 个文件、17,389,289 字节。清理前已打包 ZIP 并逐文件验证 SHA-256；归档和结果保存在被忽略的 `.delivery/structure-cleanup-20261020/`，其中 `result.json` 记录归档摘要、删除范围、受保护文件哈希及运行状态。该本地凭证不随仓库分发。

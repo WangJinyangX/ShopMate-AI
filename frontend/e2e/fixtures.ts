@@ -5,7 +5,7 @@ import {
   writeDatabase,
 } from "../../backend/src/database";
 import { randomBytes, scryptSync } from "node:crypto";
-import { resolve } from "node:path";
+import { testDatabasePath } from "./database";
 import { currentSeed } from "../../backend/test/support/warehouse-fixture";
 import { ensureAccountSchema } from "../../backend/src/production/accounts";
 
@@ -17,12 +17,7 @@ export const test = base.extend<{ isolatedDatabase: void }>({
     async ({ baseURL: _baseURL }, use) => {
       // Local full-suite fixtures only. An external deployment is never reset by tests.
       if (!process.env.PLAYWRIGHT_BASE_URL) {
-        const sql = openDatabase(
-          resolve(
-            process.env.PLAYWRIGHT_DATABASE_PATH ||
-              "../backend/.e2e/shopmate.sqlite",
-          ),
-        );
+        const sql = openDatabase(testDatabasePath);
         const salt = randomBytes(16).toString("hex");
         const hash = (password: string) =>
           `scrypt$${salt}$${scryptSync(password, salt, 64, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 }).toString("hex")}`;

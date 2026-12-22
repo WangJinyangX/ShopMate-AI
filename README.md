@@ -8,6 +8,8 @@ ShopMate-AI 是中文单商家自营商城。顾客可以按预算和收货地�
 
 [快速部署](#快速部署) · [智能导购](#智能导购与-ai-agent) · [测试与质量验证](#测试与质量验证) · [文档导航](docs/README.md) · [v0.3.0 发布说明](docs/releases/release-v0.3.0.md)
 
+开发者可从[开发指引](AGENTS.md)和[项目结构](docs/project-structure.md)进入。源码构建仍在仓库根执行，Compose 分别使用 [API](backend/Dockerfile) 和 [Web](frontend/Dockerfile) 的镜像配方。已有部署请先阅读[本次升级与回退说明](docs/releases/release-v0.3.1.md#升级与回退)。
+
 ## 智能导购与 AI Agent
 
 启用 AI 后，在首页输入「预算 500 元，帮我选一副能寄到广东的耳机」，核对需求后发送。购物伙伴会查询在售规格，按预算和配送地区筛选可售库存。顾客可以继续追问材质、比较价格，或指定规格和数量发起加购。

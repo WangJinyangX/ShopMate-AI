@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import io
+import os
 import tempfile
 import threading
 import unittest
@@ -18,6 +19,7 @@ spec.loader.exec_module(sources)
 
 
 class ContainerSourceTests(unittest.TestCase):
+    @patch.dict(os.environ, {"SHOPMATE_PATCH_TOKEN": "test-only"})
     def test_collects_pull_request_patch_through_the_github_api(self):
         original = "https://patch-diff.githubusercontent.com/raw/google/libultrahdr/pull/383.patch"
         payload = b"From test Mon Sep 17 00:00:00 2001\n"
@@ -44,9 +46,22 @@ class ContainerSourceTests(unittest.TestCase):
                         request = urlopen.call_args.args[0]
                         self.assertEqual(request.full_url, api)
                         self.assertEqual(
+                            request.get_header("Authorization"), "Bearer test-only"
+                        )
+                        self.assertNotIn("Authorization", request.headers)
+                        self.assertEqual(
                             request.get_header("Accept"),
                             "application/vnd.github.v3.patch",
                         )
+
+    @patch.dict(os.environ, {"SHOPMATE_PATCH_TOKEN": "test-only"})
+    def test_normal_download_has_no_github_authorization(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(
+                sources.urllib.request, "urlopen", return_value=io.BytesIO(b"public")
+            ) as urlopen:
+                sources.download("https://example.org/source", Path(directory) / "src")
+            self.assertFalse(urlopen.call_args.args[0].has_header("Authorization"))
 
     def test_reads_installed_package_identity_without_file_metadata(self):
         packages = sources.apk_packages(
