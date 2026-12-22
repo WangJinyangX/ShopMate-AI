@@ -61,10 +61,10 @@
 先按[首次发布与升级](production.md#首次发布与升级)准备 API、Web 和 HTTPS 入口镜像。以下命令从仓库根目录执行，均显式使用独立生产配置。预检检查已启用渠道、密钥文件、目录权限和镜像版本，不会创建交易或发送短信。启动时还会校验密钥格式及具体适配器配置；平台权限与实际收发结果在实网联调时核验。
 
 ```sh
-node scripts/production-preflight.mjs .env.production
-PRODUCTION_ENV_FILE="$PWD/.env.production" docker compose --env-file .env.production -f deploy/compose.production.yaml config --quiet
-bash scripts/production-release.sh .env.production
-PRODUCTION_ENV_FILE="$PWD/.env.production" docker compose --env-file .env.production -f deploy/compose.production.yaml logs --since 30m --tail 200 api edge
+node scripts/production/production-preflight.mjs .env.production
+PRODUCTION_ENV_FILE="$PWD/.env.production" docker compose --env-file .env.production -f deploy/compose/compose.production.yaml config --quiet
+bash scripts/production/production-release.sh .env.production
+PRODUCTION_ENV_FILE="$PWD/.env.production" docker compose --env-file .env.production -f deploy/compose/compose.production.yaml logs --since 30m --tail 200 api edge
 curl --fail --show-error --max-time 15 https://你的域名/api/health
 ```
 

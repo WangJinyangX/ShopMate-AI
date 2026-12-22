@@ -29,6 +29,8 @@
 
 ## 验收报告与证据
 
+历史报告中的命令对应当时的提交。复跑当前版本请按[场景编排对照](project-structure.md#部署文件如何组合)和[后端脚本索引](project-structure.md#后端脚本索引)调整路径。界面复审请使用[隔离截图入口](project-structure.md#前端脚本索引)。
+
 [HTTPS 入口依赖修复与验证](security/production-edge-security.md)记录实际安全版本、构建入口和不使用例外的全级别扫描；[历史 VEX 评估](security/production-edge-vex.md)仅供追溯。报告按性质分放：版本发布、安全维护与定向修复在 `releases/`，分阶段验收、专项负载与交付在 `acceptance/`。下列报告按日期保存配置、负载、故障与验证结果；发布时核对目标提交的 GitHub Actions 和实际镜像。
 
 | 报告                                                                             | 内容                                                             |

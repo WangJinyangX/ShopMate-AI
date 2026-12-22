@@ -93,7 +93,7 @@ if ($LASTEXITCODE) { throw '压测未达到门槛，保存报告并排查' }
 
 保留报告后，通过维护 `inspect` 命令逐份校验剩余 7 份备份，再将自动备份恢复到新的离线目标，比较备份与恢复副本摘要及业务守恒；不要覆盖日常业务库。恢复命令与停写要求见[运维手册](../reliability.md#备份检查与离线恢复)。
 
-负载结束后可用[只读守恒脚本](../../backend/scripts/verify-load-invariants.mjs)核对合成种子的 21 项约束；它只适用于 `seed-load.ts` 生成的这两种数据集。脚本输出数量和摘要，不输出账号、地址或业务正文。服务运行期间通过只读事务核对数据；如需停写快照，先排空并停止服务：
+负载结束后可用[只读守恒脚本](../../backend/scripts/load/verify-load-invariants.mjs)核对合成种子的 21 项约束；它只适用于 `seed-load.ts` 生成的这两种数据集。脚本输出数量和摘要，不输出账号、地址或业务正文。服务运行期间通过只读事务核对数据；如需停写快照，先排空并停止服务：
 
 ```powershell
 docker cp backend/scripts/verify-load-invariants.mjs "${env:LOAD_CONTAINER}:/tmp/verify-load-invariants.mjs"

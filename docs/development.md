@@ -67,7 +67,7 @@ APP_ORIGINS=http://localhost:18090,http://127.0.0.1:18090
 更换管理员密码：编辑根目录 `.env` 中的 `ADMIN_PASSWORD`，然后执行以下命令。只改配置或重建容器不会更新已有密码；命令成功后撤销该管理员全部旧会话。
 
 ```powershell
-docker compose run --rm --no-deps api node --import tsx src/admin-password.ts
+docker compose run --rm --no-deps api node --import tsx scripts/admin-password.ts
 ```
 
 认证与权限细节见 [认证说明](authentication.md)。

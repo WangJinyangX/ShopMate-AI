@@ -13,6 +13,10 @@
 
 Web 构建配方移至 `frontend/Dockerfile`，API 仍使用 `backend/Dockerfile`。构建上下文保持仓库根目录。直接调用 Docker 构建 Web 时请使用 `docker build -f frontend/Dockerfile -t shopmate-ai-web:local .`。使用 Compose 无需更改命令。开发测试使用独立数据库，页面审查脚本要求显式设置隔离服务地址。
 
+多场景编排从 `deploy/` 移至 `deploy/compose/`，文件名不变。Nginx 配置归入 `frontend/nginx/`，Caddyfile 归入 `deploy/edge/`。生产运维脚本改在 `scripts/production/` 下调用，自定义生产环境文件及 Alertmanager 配置请使用绝对路径。根目录演示入口、数据卷及配置文件位置不变。
+
+后端验收脚本按 AI、负载与功能验收分别归入 `backend/scripts/ai/`、`backend/scripts/load/` 和 `backend/scripts/acceptance/`。如有自建调度，请按[脚本索引](https://github.com/WangJinyangX/ShopMate-AI/blob/v0.3.1/docs/project-structure.md)更新调用路径。
+
 ## 升级与回退
 
 从 v0.3.0 升级不改变业务版本 6 和存储结构版本 1。演示环境按以下顺序操作。

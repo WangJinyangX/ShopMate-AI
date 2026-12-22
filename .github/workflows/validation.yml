@@ -39,15 +39,15 @@ jobs:
       - name: Check production deployment syntax
         working-directory: .
         run: |
-          node --check scripts/production-preflight.mjs
-          node --check scripts/production-edge-check.mjs
-          node --check scripts/test-production-edge.mjs
-          bash -n scripts/production-release.sh
-          PRODUCTION_ENV_FILE="$GITHUB_WORKSPACE/.env.production.example" docker compose --env-file .env.production.example -f deploy/compose.production.yaml config --quiet
+          node --check scripts/production/production-preflight.mjs
+          node --check scripts/production/production-edge-check.mjs
+          node --check scripts/production/test-production-edge.mjs
+          bash -n scripts/production/production-release.sh
+          PRODUCTION_ENV_FILE="$GITHUB_WORKSPACE/.env.production.example" docker compose --env-file .env.production.example -f deploy/compose/compose.production.yaml config --quiet
       - name: Start isolated SMTP and S3 protocol services
         working-directory: .
         run: |
-          docker compose -p shopmate-external-ci -f deploy/compose.external-acceptance.yaml up -d
+          docker compose -p shopmate-external-ci -f deploy/compose/compose.external-acceptance.yaml up -d
           node --input-type=module <<'JS'
           const endpoints = ['http://127.0.0.1:18126/readyz', 'http://127.0.0.1:18127/'];
           for (const endpoint of endpoints) {
@@ -68,7 +68,7 @@ jobs:
       - name: Stop isolated SMTP and S3 protocol services
         if: always()
         working-directory: .
-        run: docker compose -p shopmate-external-ci -f deploy/compose.external-acceptance.yaml down
+        run: docker compose -p shopmate-external-ci -f deploy/compose/compose.external-acceptance.yaml down
       - run: npm audit --audit-level=low --registry=https://registry.npmjs.org
         working-directory: backend
       - run: npm run typecheck
@@ -94,14 +94,14 @@ jobs:
           APP_PORT: "18087"
           APP_ORIGINS: http://127.0.0.1:18087
           VCS_REF: ${{ github.sha }}
-        run: docker compose -p shopmate-auth-ci -f compose.yaml -f deploy/compose.acceptance.yaml up -d --build --wait
+        run: docker compose -p shopmate-auth-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --build --wait
       - name: Validate production edge and proxy configuration
         working-directory: .
         run: |
           docker build -f deploy/edge/Dockerfile --build-arg VCS_REF="${{ github.sha }}" -t shopmate-ai-edge:acceptance .
-          CADDY_IMAGE=shopmate-ai-edge:acceptance node scripts/production-edge-check.mjs --output edge-config-evidence.json
-          node scripts/test-production-edge.mjs --image shopmate-ai-edge:acceptance --web-image shopmate-ai-web:acceptance --output edge-smoke-result.json
-          docker run --rm --network none -e CADDY_IP=10.254.86.2 --mount "type=bind,source=$GITHUB_WORKSPACE/deploy/nginx.production.conf.template,target=/etc/nginx/templates/default.conf.template,readonly" shopmate-ai-web:acceptance nginx -t
+          CADDY_IMAGE=shopmate-ai-edge:acceptance node scripts/production/production-edge-check.mjs --output edge-config-evidence.json
+          node scripts/production/test-production-edge.mjs --image shopmate-ai-edge:acceptance --web-image shopmate-ai-web:acceptance --output edge-smoke-result.json
+          docker run --rm --network none -e CADDY_IP=10.254.86.2 --mount "type=bind,source=$GITHUB_WORKSPACE/frontend/nginx/nginx.production.conf.template,target=/etc/nginx/templates/default.conf.template,readonly" shopmate-ai-web:acceptance nginx -t
       - name: Scan complete API image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -155,7 +155,7 @@ jobs:
         working-directory: .
         env:
           SECURITY_BASE_URL: http://127.0.0.1:18087
-        run: node backend/scripts/verify-security-headers.mjs
+        run: node backend/scripts/acceptance/verify-security-headers.mjs
       - name: Verify authentication and traditional commerce through containers
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18087
@@ -174,7 +174,7 @@ jobs:
           APP_ORIGINS: http://127.0.0.1:18091
           VCS_REF: ${{ github.sha }}
           ACCEPTANCE_LEGACY_COMMANDS: "false"
-        run: docker compose -p shopmate-operations-ci -f compose.yaml -f deploy/compose.acceptance.yaml up -d --wait
+        run: docker compose -p shopmate-operations-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
       - name: Verify extended commerce and staff forms through containers
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18091
@@ -191,8 +191,8 @@ jobs:
           ACCEPTANCE_LEGACY_COMMANDS: "false"
           AI_ENABLED: "false"
         run: |
-          docker compose -p shopmate-maintenance-ci -f compose.yaml -f deploy/compose.acceptance.yaml up -d --wait
-          docker compose -p shopmate-maintenance-ci -f compose.yaml -f deploy/compose.acceptance.yaml exec -T -e E2E_MUTATIONS_ALLOWED=1 api node --import tsx scripts/seed-role-maintenance.ts
+          docker compose -p shopmate-maintenance-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
+          docker compose -p shopmate-maintenance-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml exec -T -e E2E_MUTATIONS_ALLOWED=1 api node --import tsx scripts/acceptance/seed-role-maintenance.ts
       - name: Verify owner recovery and real staff handoffs
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18105
@@ -208,7 +208,7 @@ jobs:
           APP_ORIGINS: http://127.0.0.1:18104
           VCS_REF: ${{ github.sha }}
           ACCEPTANCE_LEGACY_COMMANDS: "false"
-        run: docker compose -p shopmate-quality-ci -f compose.yaml -f deploy/compose.acceptance.yaml -f deploy/compose.quality.yaml up -d --wait
+        run: docker compose -p shopmate-quality-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml -f deploy/compose/compose.quality.yaml up -d --wait
       - name: Verify 40 synthetic AI contracts through real HTTP and tools
         working-directory: .
         env:
@@ -218,7 +218,7 @@ jobs:
           AI_ACCEPTANCE_CONTAINER: shopmate-quality-ci-api-1
           AI_QUALITY_MODE: matrix
           AI_ACCEPTANCE_REPORT: .delivery/ai-quality-matrix-ci.json
-        run: node backend/scripts/ai-quality.mjs
+        run: node backend/scripts/ai/ai-quality.mjs
       - name: Start a fresh deployment for the AI task questions
         working-directory: .
         env:
@@ -227,7 +227,7 @@ jobs:
           APP_ORIGINS: http://127.0.0.1:18108
           VCS_REF: ${{ github.sha }}
           ACCEPTANCE_LEGACY_COMMANDS: "false"
-        run: docker compose -p shopmate-quality-holdout-ci -f compose.yaml -f deploy/compose.acceptance.yaml -f deploy/compose.quality.yaml up -d --no-build --wait
+        run: docker compose -p shopmate-quality-holdout-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml -f deploy/compose/compose.quality.yaml up -d --no-build --wait
       - name: Verify 18 independent AI task questions
         working-directory: .
         env:
@@ -238,7 +238,7 @@ jobs:
           AI_QUALITY_MODE: matrix
           AI_QUALITY_SUITE: holdout
           AI_ACCEPTANCE_REPORT: .delivery/ai-quality-holdout-ci.json
-        run: node backend/scripts/ai-quality.mjs
+        run: node backend/scripts/ai/ai-quality.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

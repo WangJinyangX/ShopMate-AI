@@ -7,7 +7,7 @@
 - 从 `frontend/src/router.ts` 定位页面，`stores/` 管理会话，`services/` 负责请求、快照与未知结果恢复。API 与类型以 `shared/domain/` 为准，调用双方和测试同步更新。
 - 从 `backend/src/index.ts` 追踪启动、任务和退出，从 `app.ts`、`read-routes.ts` 和 `production/routes.ts` 追踪 HTTP。写操作在领域事务内复核身份、库存和版本，保留请求幂等与错误契约。外部网络调用放在写事务之外。存储升级使用增量迁移，验证旧库及恢复。
 - `backend/src/ai/` 的工具只使用当前顾客可见的事实。发给供应商前脱敏。加购、取消或售后提案须由顾客确认，执行时重新校验。分别记录合成回归、真实模型、检索和降级结果。
-- 默认编排为根目录 `compose.yaml`。生产与隔离验收场景见[部署组合](docs/project-structure.md#部署文件如何组合)。默认 demo 模拟交易，与真实商户配置隔离。
+- 默认编排为根目录 `compose.yaml`。其他场景位于 `deploy/compose/`，Caddy 配置和构建位于 `deploy/edge/`，Web 站点配置位于 `frontend/nginx/`。生产与隔离验收场景见[部署组合](docs/project-structure.md#部署文件如何组合)。默认 demo 模拟交易，与真实商户配置隔离。
 
 ## 验证
 

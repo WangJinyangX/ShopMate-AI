@@ -18,7 +18,7 @@ RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/a
 ARG VCS_REF=local
 LABEL org.opencontainers.image.source="https://github.com/WangJinyangX/ShopMate-AI" \
       org.opencontainers.image.revision=$VCS_REF
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY frontend/nginx/nginx.conf /etc/nginx/conf.d/default.conf
 RUN nginx -t
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 COPY LICENSE /usr/share/nginx/html/licenses/shopmate.txt

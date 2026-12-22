@@ -147,7 +147,7 @@ docker compose up -d api web
 
 财务核对在独立只读进程中，对同一 SQLite 读快照执行聚合及差异查询，不再把全量历史对象装入 API 主进程。金额与库存汇总使用 BigInt 并以十进制文本返回，避免安全整数或 SQLite 64 位 SUM 溢出。并发核对请求共用一个正在运行的任务，完成后不缓存；12 秒未完成则明确失败并终止子进程。返回前再次检查财务权限。页面显示核对时间，结果对应当时快照，后续交易需重新核对。
 
-可在 `backend/` 执行 `RECONCILIATION_BENCHMARK_ALLOWED=1` 环境下的 `node --import tsx scripts/reconciliation-load.ts`，自动创建独立文件库，以 1 千／1 万／5 万笔合成历史订单测量真实核对接口和重叠的健康探测。输出保存在 `.delivery/reconciliation-load/`，不会访问日常数据库。报告记录本机环境、数据规模、请求组成及对应容量。
+可在 `backend/` 执行 `RECONCILIATION_BENCHMARK_ALLOWED=1` 环境下的 `node --import tsx scripts/load/reconciliation-load.ts`，自动创建独立文件库，以 1 千／1 万／5 万笔合成历史订单测量真实核对接口和重叠的健康探测。输出保存在 `.delivery/reconciliation-load/`，不会访问日常数据库。报告记录本机环境、数据规模、请求组成及对应容量。
 
 自动化测试包括旧 JSON 迁移及重复启动、账号会话保留、历史期限保持、只写变化行、局部订单事务保留其他订单、SKU/订单行约束、SQL 列表及权限隔离、在线备份和离线恢复、通知重复投递及有限重试。复跑命令：
 
@@ -179,17 +179,17 @@ $env:ACCEPTANCE_LEGACY_COMMANDS = 'false'
 $env:VCS_REF = git rev-parse HEAD
 # 用本次独立的新项目名替换该值。万笔数据集使用另一项目、18089端口和 LOAD_HISTORY=10000。
 $capacityProject = 'shopmate-reliability-capacity-new'
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose.acceptance.yaml build
+docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml build
 $env:LOAD_TEST_ALLOWED = '1'
 $env:LOAD_HISTORY = '0'
 $env:LOAD_PASSWORD = 'LoadAcceptance123!'
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose.acceptance.yaml run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/seed-load.ts
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose.acceptance.yaml up -d --wait
+docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/load/seed-load.ts
+docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
 $env:LOAD_BASE_URL = 'http://127.0.0.1:18088'
 $env:LOAD_SECONDS = '600'
 $env:LOAD_CONTAINER = "$capacityProject-api-1"
 $env:LOAD_REPORT = '.delivery/capacity-small.json'
-node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load.ts
+node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load/load.ts
 ```
 
 负载脚本输出非 2xx（429 单列）、网络错误、P95/P99、吞吐、资源采样、源码摘要及结束时健康状态。存在错误或 P95 大于 2 秒时退出码非零，不能计为验收通过。脚本中的混合写是购物车选择操作，下单和付款容量需要另测，不能直接套用该吞吐。
@@ -197,7 +197,7 @@ node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load.ts
 `fault-acceptance.ts` 会终止和重启 API、持有写锁并创建测试交易。它仅允许 `http://127.0.0.1:18090`，要求 API 的 `shopmate.acceptance=fault` 标签以及同项目 Web 的该端口映射；创建独立项目时设置 `ACCEPTANCE_PURPOSE=fault`。设置 `FAULT_MUTATIONS_ALLOWED=1`、准确 `FAULT_CONTAINER`、`FAULT_ADMIN_PASSWORD` 与新的 `FAULT_REPORT_PATH` 后，在仓库根目录运行：
 
 ```powershell
-node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/fault-acceptance.ts
+node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/acceptance/fault-acceptance.ts
 ```
 
-保留原始报告和退出状态后，可 `docker compose -p <本次验收项目> -f compose.yaml -f deploy/compose.acceptance.yaml stop` 释放资源。不要把验收项目名替换为日常项目后执行造数或故障命令。
+保留原始报告和退出状态后，可 `docker compose -p <本次验收项目> -f compose.yaml -f deploy/compose/compose.acceptance.yaml stop` 释放资源。不要把验收项目名替换为日常项目后执行造数或故障命令。

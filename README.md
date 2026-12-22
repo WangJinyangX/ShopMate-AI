@@ -181,10 +181,10 @@ docker compose ps
 ## 从哪里读源码
 
 ```text
-frontend/    Vue 商城与运营后台、浏览器测试
+frontend/    Vue 商城与运营后台、Nginx 站点配置、浏览器测试
 backend/     Express API、SQLite 事务、后台任务与后端测试
 shared/      前后端共用的类型、API 契约和测试辅助代码
-deploy/      HTTPS 与 Nginx 配置、生产和验收编排、监控模板
+deploy/      HTTPS 入口、生产和验收编排、监控模板
 scripts/     仓库检查与宿主机维护脚本
 docs/        开发说明、业务规则、验收报告和历史证据
 .github/     GitHub Actions 验证流程

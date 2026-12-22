@@ -2,6 +2,8 @@
 
 本指南对应 Linux、Docker Compose、单 API、单 SQLite 数据库。生产配置独立于本机演示配置；所有命令从仓库根目录运行。请先读[供应商接入指南](integrations.md)。商户产品、云账号和公网接收端按接入清单完成实网验收。
 
+从 v0.3.0 升级时，将外部部署命令中的生产编排路径更新为 `deploy/compose/compose.production.yaml`，预检与发布脚本改从 `scripts/production/` 调用。生产编排独立使用，路径相对该编排所在目录解析。若自行设置 `PRODUCTION_ENV_FILE` 或 `ALERTMANAGER_CONFIG_PATH`，请使用绝对路径。保持原项目名和数据卷，启动前用 `docker compose config` 在本机核对挂载。解析结果可能含密钥，请勿上传。
+
 ## 准备配置与目录
 
 宿主机需要 Docker Engine、支持 `--wait` 的 Docker Compose、Node.js 24、Bash、OpenSSL 和 curl。准备域名及 DNS，公网开放 80/443；API、Nginx 和监控服务不发布宿主机端口。Caddy 负责 HTTPS 签发、续期和 HTTP 跳转，详见[官方说明](https://caddyserver.com/docs/automatic-https)。
@@ -46,22 +48,22 @@ sudo -u '#1000' node --input-type=module -e 'import {randomBytes} from "node:cry
 2. 使用模板中的 `CADDY_IMAGE=shopmate-ai-edge:local` 时，在同版本源码根目录构建 `edge`。该镜像未随 API/Web 发布。升级时重新构建，避免复用旧的本地标签。构建要求和扫描步骤见 [HTTPS 入口安全说明](security/production-edge-security.md)。
 
 ```sh
-docker compose --env-file .env.production -f deploy/compose.production.yaml pull api web
-docker compose --env-file .env.production -f deploy/compose.production.yaml build edge
+docker compose --env-file .env.production -f deploy/compose/compose.production.yaml pull api web
+docker compose --env-file .env.production -f deploy/compose/compose.production.yaml build edge
 ```
 
 三张镜像就绪后执行预检和维护发布。
 
 ```sh
-node scripts/production-preflight.mjs .env.production
-bash scripts/production-release.sh .env.production
+node scripts/production/production-preflight.mjs .env.production
+bash scripts/production/production-release.sh .env.production
 ```
 
 单独预检要求 API 和 Web 镜像已在本地。发布脚本会尝试拉取缺失的镜像，无法自动构建本地 `edge`。脚本写入维护标记，探测共享数据卷中的数据库；旧 API 已停止或容器已移除但数据库仍在时，也先执行升级前一致备份及校验，再向旧 API 发送 SIGTERM 排空，启动新镜像并等待健康。备份使用待发布镜像的一次性 CLI 容器读取共享数据卷，兼容旧镜像尚未包含图片备份命令的情况；该命令不启动 API，也不迁移源库。API 启动负责增量迁移；失败不自动切回旧程序、不清除维护标记，也不删除数据卷。
 
-正常发布和 `--resume` 都在解除维护前执行运行核验：API/Web 各一个运行且健康的容器，实际镜像 ID 与配置镜像一致，提交标签等于 `VCS_REF`，API 处于生产模式。`--resume` 要求现有维护标记属于目标提交，并重新核验目标服务后解除维护。最后公网健康必须返回 `status=ok` 的 JSON；失败会恢复维护标记。只读人工核验可用 `node scripts/production-preflight.mjs .env.production --runtime`。`--skip-files`、`--skip-docker` 输出中会标出跳过项，不能作为发布验收；`--runtime` 不允许跳过 Docker 检查。
+正常发布和 `--resume` 都在解除维护前执行运行核验：API/Web 各一个运行且健康的容器，实际镜像 ID 与配置镜像一致，提交标签等于 `VCS_REF`，API 处于生产模式。`--resume` 要求现有维护标记属于目标提交，并重新核验目标服务后解除维护。最后公网健康必须返回 `status=ok` 的 JSON；失败会恢复维护标记。只读人工核验可用 `node scripts/production/production-preflight.mjs .env.production --runtime`。`--skip-files`、`--skip-docker` 输出中会标出跳过项，不能作为发布验收；`--runtime` 不允许跳过 Docker 检查。
 
-此编排始终显式指定 `deploy/compose.production.yaml`，不加载本机 `compose.override.yaml`，也不修改本机 `.env`。
+此编排始终显式指定 `deploy/compose/compose.production.yaml`，不加载本机 `compose.override.yaml`，也不修改本机 `.env`。
 
 首次部署后：
 
@@ -91,7 +93,7 @@ MONITOR_WEBHOOK_URL=填写自己的HTTPS告警接收地址
 
 ```sh
 sudo install -d -m 0700 -o 1000 -g 1000 /srv/shopmate-ai/runtime/prometheus /srv/shopmate-ai/runtime/alertmanager
-docker compose --env-file .env.production -f deploy/compose.production.yaml --profile observability up -d --no-build --wait
+docker compose --env-file .env.production -f deploy/compose/compose.production.yaml --profile observability up -d --no-build --wait
 ```
 
 默认 Alertmanager 接收器名为 `unconfigured`，只接收内部规则，不投递外部消息。将配置复制到私有文件，配置实际接收器并设置 `ALERTMANAGER_CONFIG_PATH` 后才能验收投递。Prometheus/Alertmanager 均无公网端口，可通过内部网络或 SSH 隧道按需检查。
@@ -102,7 +104,7 @@ docker compose --env-file .env.production -f deploy/compose.production.yaml --pr
 
 发布失败时，维护标记位于 `PRODUCTION_STATE_PATH/maintenance/active`，发布记录在 `releases/`。先保留失败日志，检查所用提交和迁移结果。当前业务版本为 6、存储版本为 1。5→6 将旧库存迁入默认仓，并把已付款未出库的净数量转为实物和待发占用。回到版本 5 时必须停机，保留当前恢复资料，核对未结资金及快照之后的真实渠道变化，再用已验证的版本 5 恢复集和匹配镜像恢复。恢复操作的路径与停机约束见[可靠性说明](reliability.md#备份检查与离线恢复)。
 
-确认目标镜像与数据修复后，可使用原发布配置执行 `bash scripts/production-release.sh .env.production --resume`：核对维护提交、实际运行镜像和健康，保留维护结束记录，再核对公网健康。该操作不启动目标镜像、不自动恢复数据库或重新执行迁移；旧镜像仍在运行时应先完成正确部署，不能用恢复参数绕过运行核验。
+确认目标镜像与数据修复后，可使用原发布配置执行 `bash scripts/production/production-release.sh .env.production --resume`：核对维护提交、实际运行镜像和健康，保留维护结束记录，再核对公网健康。该操作不启动目标镜像、不自动恢复数据库或重新执行迁移；旧镜像仍在运行时应先完成正确部署，不能用恢复参数绕过运行核验。
 
 单机仍存在宿主机故障停服边界。容量和恢复耗时见对应提交、资源及数据规模下的验收记录。
 
@@ -121,7 +123,7 @@ docker compose --env-file .env.production -f deploy/compose.production.yaml --pr
 
 生产镜像准备见[首次发布与升级](#首次发布与升级)。CI 对 API、Web 和 edge 执行全严重级别原始扫描。
 
-账号、支付、回调、存储等确定性 HTTP／协议验证进入现有后端测试；`deploy/compose.external-acceptance.yaml` 用独立的 18125/18126/18127 端口提供 Mailpit SMTP、邮件 API 和 Adobe S3Mock。后端设置 `MAILPIT_SMTP_PORT=18125`、`MAILPIT_API_URL=http://127.0.0.1:18126`、`S3MOCK_ENDPOINT=http://127.0.0.1:18127` 后运行本地服务测试。未提供这些变量时相关用例会跳过；完成适配器验收需启动上述服务并补跑。
+账号、支付、回调、存储等确定性 HTTP／协议验证进入现有后端测试；`deploy/compose/compose.external-acceptance.yaml` 用独立的 18125/18126/18127 端口提供 Mailpit SMTP、邮件 API 和 Adobe S3Mock。后端设置 `MAILPIT_SMTP_PORT=18125`、`MAILPIT_API_URL=http://127.0.0.1:18126`、`S3MOCK_ENDPOINT=http://127.0.0.1:18127` 后运行本地服务测试。未提供这些变量时相关用例会跳过；完成适配器验收需启动上述服务并补跑。
 
 生产浏览器验证先构建 `frontend/dist`，再在 `frontend/` 执行 `npx playwright test --config playwright.production.config.ts`。专用配置启动仅监听回环的 HTTPS 内存数据库夹具，使用合成身份、密钥和边界服务，不读取实际 `.env`；仅此测试配置允许自签名证书。普通浏览器套件不运行这些生产夹具用例。
 

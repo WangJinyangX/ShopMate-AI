@@ -38,7 +38,7 @@ docker build -f deploy/edge/Dockerfile -t shopmate-ai-edge:local .
 已有配置若仍指定旧官方 Caddy 摘要，先保留原配置与恢复资料，将其 `CADDY_IMAGE` 明确设为 `shopmate-ai-edge:local`（或其他新的本地构建标签），再执行下列命令。不能将旧上游摘要作为新构建标签。
 
 ```sh
-docker compose --env-file .env.production -f deploy/compose.production.yaml build edge
+docker compose --env-file .env.production -f deploy/compose/compose.production.yaml build edge
 ```
 
 需要 Docker BuildKit 及访问 Docker Hub、Go 官方模块代理/SumDB 和 Alpine 签名仓库的网络；无需宿主安装 Go。Go 编译器与上游 Caddy 运行层均固定摘要，zlib 固定为 1.4-r0，Go 依赖由 go.mod/go.sum 固定并校验。第三方 Go 许可、NOTICE 与实际构建信息保存在镜像的 `/usr/share/licenses/shopmate-edge/`、`/usr/share/caddy/build-info.txt`、`/usr/share/caddy/modules.txt`。
@@ -54,8 +54,8 @@ API/Web 的 `VCS_REF` 不用于 edge 源码标记。上述手动构建默认将 
 ```sh
 trivy image --scanners vuln --format json --output edge-vulnerabilities.json shopmate-ai-edge:local
 trivy image --scanners vuln --exit-code 1 shopmate-ai-edge:local
-node scripts/production-edge-check.mjs --env-file .env.production.example --output edge-config-evidence.json
-node scripts/test-production-edge.mjs --image shopmate-ai-edge:local --web-image shopmate-ai-web:local --output edge-smoke-result.json
+node scripts/production/production-edge-check.mjs --env-file .env.production.example --output edge-config-evidence.json
+node scripts/production/test-production-edge.mjs --image shopmate-ai-edge:local --web-image shopmate-ai-web:local --output edge-smoke-result.json
 ```
 
 输出文件应使用新的路径，避免覆盖原始证据。这里没有 `--vex`、`--ignore-unfixed`、严重级别过滤或自写漏洞过滤器。配置检查只验证明确配置命令、只读挂载、关闭管理接口及预期代理配置，不产生漏洞豁免。TLS 回归使用内部 Docker 网络、合成 Nginx 上游和本地测试证书，客户端正常校验证书；覆盖 HTTPS 代理、转发协议、HSTS、HTTP 跳转、内部路径拦截、gzip、维护阻断及恢复。它不替代公网 ACME 签发或真实生产平台验收。
