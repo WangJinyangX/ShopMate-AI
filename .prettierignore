@@ -4,7 +4,9 @@
 /docs/releases/
 /docs/qa/
 /docs/screenshots/
-/backend/test/fixtures/
+/backend/test/fixtures/**
+!/backend/test/fixtures/ai/
+!/backend/test/fixtures/ai/generate-ai-fixtures.py
 /frontend/public/licenses/
 /frontend/public/images/*
 !/frontend/public/images/credits.json

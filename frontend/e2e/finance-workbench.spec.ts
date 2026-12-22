@@ -6,7 +6,7 @@ import {
   readDatabase,
   writeDatabase,
 } from "../../backend/src/database";
-import { resolve } from "node:path";
+import { testDatabasePath } from "./database";
 import type { Database } from "../../shared/domain/types";
 import {
   test,
@@ -27,11 +27,7 @@ async function state(page: Page): Promise<Database> {
   return (await readSnapshot(page.request, "admin")).db;
 }
 function fixture(change: (db: Database) => void) {
-  const sql = openDatabase(
-    resolve(
-      process.env.PLAYWRIGHT_DATABASE_PATH || "../backend/.e2e/shopmate.sqlite",
-    ),
-  );
+  const sql = openDatabase(testDatabasePath);
   try {
     sql.exec("BEGIN IMMEDIATE");
     const db = readDatabase(sql);

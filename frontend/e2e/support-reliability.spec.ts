@@ -1,7 +1,7 @@
 import { readSnapshot } from "./api-snapshot";
 import type { Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
-import { resolve } from "node:path";
+import { testDatabasePath } from "./database";
 import {
   test,
   expect,
@@ -262,11 +262,7 @@ test("跨标签管理员切换清空私有草稿并取消旧身份关闭确认",
   page,
   context,
 }) => {
-  const sql = new DatabaseSync(
-    resolve(
-      process.env.PLAYWRIGHT_DATABASE_PATH || "../backend/.e2e/shopmate.sqlite",
-    ),
-  );
+  const sql = new DatabaseSync(testDatabasePath);
   try {
     sql
       .prepare(
@@ -347,11 +343,7 @@ test("旧回复跨管理员及页面返回后不能清除新实例草稿", async
   context,
 }) => {
   test.setTimeout(60000);
-  const sql = new DatabaseSync(
-    resolve(
-      process.env.PLAYWRIGHT_DATABASE_PATH || "../backend/.e2e/shopmate.sqlite",
-    ),
-  );
+  const sql = new DatabaseSync(testDatabasePath);
   try {
     sql
       .prepare(

@@ -4,9 +4,11 @@
 
 ## 当前使用与维护说明
 
-当前正式版本为 [v0.3.0 智能导购与多仓履约](releases/release-v0.3.0.md)。预构建 API/Web 镜像、许可源码材料和升级入口见[容器分发说明](container-distribution.md)。
+预构建 API/Web 镜像、许可源码材料和升级入口见[容器分发说明](container-distribution.md)。
 
-近期版本包括 [v0.2.3 Agent 评测与用量](releases/release-v0.2.3.md)、[v0.2.2 优惠券权限与 AI 用量](releases/release-v0.2.2.md)、[v0.2.1 安全更新](releases/release-v0.2.1.md)和 [v0.2.0 多仓履约](releases/release-v0.2.0.md)。更早的功能与维护记录见 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases)。
+[v0.3.1 变更与升级说明](releases/release-v0.3.1.md)涵盖导购、交易恢复、共享规则与构建入口的调整。可用版本以 GitHub Releases 为准。
+
+近期版本包括 [v0.3.0 智能导购与多仓履约](releases/release-v0.3.0.md)、[v0.2.3 Agent 评测与用量](releases/release-v0.2.3.md)、[v0.2.2 优惠券权限与 AI 用量](releases/release-v0.2.2.md)、[v0.2.1 安全更新](releases/release-v0.2.1.md)和 [v0.2.0 多仓履约](releases/release-v0.2.0.md)。更早的功能与维护记录见 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases)。
 
 | 文档                                       | 适用问题                                                       |
 | ------------------------------------------ | -------------------------------------------------------------- |
@@ -26,6 +28,8 @@
 | [商品示意图与素材许可](assets.md)          | 素材来源、许可、署名与替换要求                                 |
 
 ## 验收报告与证据
+
+历史报告中的命令对应当时的提交。复跑当前版本请按[场景编排对照](project-structure.md#部署文件如何组合)和[后端脚本索引](project-structure.md#后端脚本索引)调整路径。界面复审请使用[隔离截图入口](project-structure.md#前端脚本索引)。
 
 [HTTPS 入口依赖修复与验证](security/production-edge-security.md)记录实际安全版本、构建入口和不使用例外的全级别扫描；[历史 VEX 评估](security/production-edge-vex.md)仅供追溯。报告按性质分放：版本发布、安全维护与定向修复在 `releases/`，分阶段验收、专项负载与交付在 `acceptance/`。下列报告按日期保存配置、负载、故障与验证结果；发布时核对目标提交的 GitHub Actions 和实际镜像。
 

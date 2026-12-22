@@ -1,11 +1,13 @@
 import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
+import { testDatabasePath } from "./e2e/database";
 export default defineConfig({
   testDir: "./e2e",
   testIgnore: "production-*.spec.ts",
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: !!process.env.CI,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     timezoneId: "Asia/Shanghai",
@@ -34,10 +36,7 @@ export default defineConfig({
             LLM_API_KEY: "",
             EMBEDDING_API_KEY: "",
             RERANKER_API_KEY: "",
-            DATABASE_PATH: resolve(
-              process.env.PLAYWRIGHT_DATABASE_PATH ||
-                "../backend/.e2e/shopmate.sqlite",
-            ),
+            DATABASE_PATH: testDatabasePath,
             ADMIN_PASSWORD: "TestAdmin123!",
             APP_ORIGINS: "http://127.0.0.1:5173",
             ALLOW_LEGACY_COMMANDS: "true",
@@ -47,9 +46,9 @@ export default defineConfig({
           },
         },
         {
-          command: "npm run dev -- --host 127.0.0.1",
+          command: "npm run dev -- --host 127.0.0.1 --strictPort",
           url: "http://127.0.0.1:5173",
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer: false,
         },
       ],
 });

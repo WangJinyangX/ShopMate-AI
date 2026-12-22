@@ -6,7 +6,9 @@ ShopMate-AI 是中文单商家自营商城。顾客可以按预算和收货地�
 
 默认演示环境使用模拟交易，无需模型密钥即可使用商品搜索、FAQ 和人工客服。生产模式的支付、物流及账号验证需要单独配置并验收。
 
-[快速部署](#快速部署) · [智能导购](#智能导购与-ai-agent) · [测试与质量验证](#测试与质量验证) · [文档导航](docs/README.md) · [v0.3.0 发布说明](docs/releases/release-v0.3.0.md)
+[快速部署](#快速部署) · [智能导购](#智能导购与-ai-agent) · [测试与质量验证](#测试与质量验证) · [文档导航](docs/README.md) · [v0.3.1 发布说明](docs/releases/release-v0.3.1.md)
+
+开发者可从[开发指引](AGENTS.md)和[项目结构](docs/project-structure.md)进入。源码构建仍在仓库根执行，Compose 分别使用 [API](backend/Dockerfile) 和 [Web](frontend/Dockerfile) 的镜像配方。已有部署请先阅读[本次升级与回退说明](docs/releases/release-v0.3.1.md#升级与回退)。
 
 ## 智能导购与 AI Agent
 
@@ -68,12 +70,14 @@ flowchart LR
 
 ### 2. 获取项目与配置
 
+先在 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases) 确认目标版本已发布。以下以 v0.3.1 为例，若尚未发布，请按最近正式版的说明安装。
+
 ```sh
-git clone --branch v0.3.0 https://github.com/WangJinyangX/ShopMate-AI.git
+git clone --branch v0.3.1 https://github.com/WangJinyangX/ShopMate-AI.git
 cd ShopMate-AI
 ```
 
-使用 v0.3.0 标签中的 Compose 配置和同版本镜像。已有环境升级前请保留原配置和业务卷，并按[生产指南](docs/production.md#备份与失败恢复)准备可验证的恢复资料。镜像摘要与对应源码附件见 [v0.3.0 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.0)。
+使用同一标签的 Compose 配置和镜像。已有环境升级前请保留原配置和业务卷，并按[生产指南](docs/production.md#备份与失败恢复)准备可验证的恢复资料。镜像摘要与对应源码附件见 [v0.3.1 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)。
 
 在项目根目录复制配置模板。Windows PowerShell：
 
@@ -103,11 +107,11 @@ ls -ldn -- ./backups
 
 已有目录先核对用途和权限，仅按需调整目录本身。Windows Docker Desktop 通常可直接启动。首次备份的可写性和恢复校验见[可靠性与运维](docs/reliability.md#正常运行和观测)。
 
-**使用公开镜像**。在 `.env` 中使用以下两行，替换旧版示例中的镜像地址。公开拉取无需 GitHub 登录。
+**使用公开镜像**。在 `.env` 中取消以下两行的注释。公开拉取无需 GitHub 登录。
 
 ```dotenv
-API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.0
-WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.0
+API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.1
+WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.1
 ```
 
 ```sh
@@ -145,7 +149,7 @@ docker compose ps
 
 ## 测试与质量验证
 
-[v0.3.0 发布验收](docs/releases/release-v0.3.0.md#评测与验收)使用合成商品、政策和订单。下表区分模拟模型回归和最终镜像上的真实模型调用。
+当前版本的验收详情见 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases)。以下历史基线来自 [v0.3.0 发布验收](docs/releases/release-v0.3.0.md#评测与验收)，使用合成商品、政策和订单。下表区分模拟模型回归和最终镜像上的真实模型调用。
 
 | 验证项目                                                                            | 首轮                           | 复测  |
 | ----------------------------------------------------------------------------------- | ------------------------------ | ----- |
@@ -177,10 +181,10 @@ docker compose ps
 ## 从哪里读源码
 
 ```text
-frontend/    Vue 商城与运营后台、浏览器测试
+frontend/    Vue 商城与运营后台、Nginx 站点配置、浏览器测试
 backend/     Express API、SQLite 事务、后台任务与后端测试
 shared/      前后端共用的类型、API 契约和测试辅助代码
-deploy/      HTTPS 与 Nginx 配置、生产和验收编排、监控模板
+deploy/      HTTPS 入口、生产和验收编排、监控模板
 scripts/     仓库检查与宿主机维护脚本
 docs/        开发说明、业务规则、验收报告和历史证据
 .github/     GitHub Actions 验证流程

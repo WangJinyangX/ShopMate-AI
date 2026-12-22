@@ -2,11 +2,10 @@ node_modules/
 __pycache__/
 frontend/dist/
 frontend/test-results/
-frontend/test-results-container/
-frontend/test-results-operations/
 frontend/test-results-*/
 frontend/playwright-report/
 .taste-skill/
+/compose.override.yaml
 .env
 .env.*
 !.env.example
@@ -19,7 +18,7 @@ backend/.e2e/
 backups/
 .delivery/
 .workbuddy/
-# capture.mjs 的本地预览产物，文档不引用，需要时重拍
+# 保护旧版 capture.mjs 留在历史检出中的本地预览图
 docs/screenshots/product.png
 docs/screenshots/admin-desktop.png
 docs/screenshots/admin-mobile.png

@@ -1,5 +1,5 @@
 import { currentSeed } from "./support/warehouse-fixture";
-import { readSnapshot } from "./http-snapshot";
+import { readSnapshot } from "./support/http-snapshot";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
 import type { DatabaseSync } from "node:sqlite";

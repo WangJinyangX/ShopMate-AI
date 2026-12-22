@@ -13,8 +13,6 @@ if (!repositoryOnly) args.push("--others", "--exclude-standard");
 const paths = new Set(
   execFileSync("git", args, { encoding: "utf8" }).split("\0").filter(Boolean),
 );
-// This machine's active Compose override is ignored via .git/info/exclude.
-if (!repositoryOnly) paths.add("compose.override.yaml");
 
 const pythonFiles = [];
 let checked = 0;

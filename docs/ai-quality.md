@@ -15,12 +15,31 @@
 
 ## 隔离运行
 
-沿用 [既有复跑方法](acceptance/final-acceptance-20261021.md#复跑与交付边界) 创建独立项目、端口、空卷和凭据。禁止日常 18086 入口及日常卷。免费矩阵使用 `compose.quality.yaml`；获准的真实模型使用 `compose.quality-live.yaml`。选择新问题集时，给运行器增加：
+创建独立项目、端口、空卷和凭据，避开日常 18086 入口及日常卷。依次指定 `-f compose.yaml -f deploy/compose/compose.acceptance.yaml`，合成矩阵再追加 `-f deploy/compose/compose.quality.yaml`。获准的真实模型由下方脚本改用 `deploy/compose/compose.quality-live.yaml`。隔离要求见[既有复跑方法](acceptance/final-acceptance-20261021.md#复跑与交付边界)，历史命令的路径变化见[项目结构](project-structure.md#部署文件如何组合)。下面以合成独立任务集为例，在仓库根目录运行。先为当前进程设置独立的 `ADMIN_PASSWORD`，确认示例端口可用。在另一套新环境中将 `holdout` 改为 `contract` 可运行协议矩阵。
 
 ```powershell
+$project = 'shopmate-matrix-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+$env:APP_PORT = '18108'
+$env:APP_ORIGINS = "http://127.0.0.1:$env:APP_PORT"
+$env:PLAYWRIGHT_BASE_URL = $env:APP_ORIGINS
+$env:E2E_ADMIN_PASSWORD = $env:ADMIN_PASSWORD
+$env:ACCEPTANCE_TAG = $project
+$env:ACCEPTANCE_LEGACY_COMMANDS = 'false'
+$env:AI_QUALITY_MODE = 'matrix'
 $env:AI_QUALITY_SUITE = 'holdout'
-$env:AI_ACCEPTANCE_REPORT = '.delivery/quality-holdout-initial.json'
-node backend/scripts/ai-quality.mjs
+$env:AI_ACCEPTANCE_ALLOWED = '1'
+$env:AI_ACCEPTANCE_CONTAINER = "$project-api-1"
+$env:AI_ACCEPTANCE_REPORT = ".delivery/$project.json"
+$compose = @('--env-file', '.env.example', '-p', $project, '-f', 'compose.yaml',
+  '-f', 'deploy/compose/compose.acceptance.yaml', '-f', 'deploy/compose/compose.quality.yaml')
+docker compose @compose up -d --build --wait
+if ($LASTEXITCODE) { throw "隔离环境启动失败" }
+try {
+  node backend/scripts/ai/ai-quality.mjs
+  if ($LASTEXITCODE) { throw "评测未通过" }
+} finally {
+  docker compose @compose stop
+}
 ```
 
 真实对照从仓库根目录运行 `scripts/run-ai-quality-live.ps1`。宿主机需要 PowerShell 7、Node.js 24 和 Docker Compose。脚本使用本机 18145 端口访问商城，18102 提供预算查询，批次应串行运行。将对话、Embedding 和重排供应商的地址及 Key 配置到私有的根目录 `.env` 或当前进程环境。若使用 GPT 重排，将 `RERANKER_MODEL` 设置为 `gpt-6-luna` 或 `gpt-6-sol`，可省略独立重排 Key。此时网关按 Chat Completions 请求和实际模型计费，应用用量记录仍按重排统计。Compose 仅把真实 Key 交给供应商网关，API 容器使用临时网关令牌。
@@ -40,7 +59,7 @@ foreach ($model in 'luna', 'sol') {
 }
 ```
 
-比较命令读取一个 JSON 清单，`baseline` 和 `candidate` 各为三个报告路径，依次为完整、复跑一、复跑二。运行 `node backend/scripts/ai-eval-report.mjs compare <清单>` 得到 JSON 对照表。用 `blind <清单> <新映射文件>` 生成打散的答卷，评分前保管映射文件，评分后关联报告批次。支付、通知和业务数据使用既有隔离配置。
+比较命令读取一个 JSON 清单，`baseline` 和 `candidate` 各为三个报告路径，依次为完整、复跑一、复跑二。运行 `node backend/scripts/ai/ai-eval-report.mjs compare <清单>` 得到 JSON 对照表。用 `blind <清单> <新映射文件>` 生成打散的答卷，评分前保管映射文件，评分后关联报告批次。支付、通知和业务数据使用既有隔离配置。
 
 ## 结果与人工复核
 
@@ -53,7 +72,7 @@ v0.3.0 完整任务报告含 12 条独立政策查询。在原有 8 条基础上
 日常观察可从已有 API 日志汇总。输出按模型与请求类型统计请求数、失败数、token 和估算费用，覆盖 Docker 当前保留的日志窗口。未返回 token 或缺少费率的请求有独立计数。
 
 ```powershell
-docker compose logs --no-log-prefix --since 24h api | node backend/scripts/ai-eval-report.mjs usage
+docker compose logs --no-log-prefix --since 24h api | node backend/scripts/ai/ai-eval-report.mjs usage
 ```
 
 评估真实使用效果时，使用经授权、脱敏的独立样本，并与开发回归集分开保存。评测夹具使用合成账号、地址和会话，不含真实凭据。
