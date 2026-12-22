@@ -8,6 +8,7 @@ import {
   budgetRecommendationCheck,
   answerHasAmount,
   skuFacts,
+  pendingAmountMatches,
 } from "./ai-quality-cases.mjs";
 import { completeRetrieval, holdoutCases } from "./ai-quality-holdout.mjs";
 import { priceBook, summarizeUsage } from "./ai-eval-cost.mjs";
@@ -653,12 +654,10 @@ try {
         const amount =
           item.expected.dynamic === "price" ? sku.price : ownOrder.total;
         observation.dynamicChecks.push({
-          ok: answerHasAmount(
+          ok:
             item.expected.dynamic === "price"
-              ? skuFacts(detail.answer.text, sku.id)
-              : detail.answer.text,
-            amount,
-          ),
+              ? answerHasAmount(skuFacts(detail.answer.text, sku.id), amount)
+              : pendingAmountMatches(detail.answer.text, amount),
           detail: `exact amount ${amount} cents expressed as yuan`,
         });
         if (item.expected.dynamic === "order")

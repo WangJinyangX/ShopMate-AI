@@ -27,6 +27,7 @@ const {
   budgetRecommendationCheck,
   answerHasAmount,
   skuFacts,
+  pendingAmountMatches,
 } = quality;
 
 describe("quality acceptance evidence guards", () => {
@@ -244,6 +245,19 @@ describe("quality acceptance evidence guards", () => {
     expect(answer.answer).toContain("123.45元");
     expect(answer.answer).toContain("7件");
     expect(answer.productIds).toEqual(["custom"]);
+  });
+
+  it("rejects contradictory payment claims and amounts from unrelated lines", () => {
+    expect(
+      pendingAmountMatches("待付款；应付77.00元。该项金额69.00元。", 7700),
+    ).toBe(true);
+    for (const text of [
+      "待付款；应付69元。商品实付69元。",
+      "待付款；应付77元。该项金额69元。",
+      "待付款；该项金额69元。",
+      "已支付；应付69元。",
+    ])
+      expect(pendingAmountMatches(text, 6900)).toBe(false);
   });
 
   it("checks amounts within the requested SKU even with similar IDs", () => {
