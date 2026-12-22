@@ -27,6 +27,7 @@ class RetentionSafetyTests(unittest.TestCase):
                         "reason": "manual",
                         "createdAt": "2026-01-01T00:00:00Z",
                         "sha256": "synthetic",
+                        "counts": {},
                     }
                 ),
             )
@@ -38,6 +39,50 @@ class RetentionSafetyTests(unittest.TestCase):
             )
             self.assertTrue(old.exists())
             self.assertTrue(incomplete.exists())
+
+    def test_only_standalone_database_pairs_can_replace_a_recovery_point(self):
+        for case in ("pair", "copy-pending", "assets", "replica"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                older = directory / "shopmate-old.sqlite"
+                newer = directory / "shopmate-new.sqlite"
+                for path in (older, newer):
+                    path.write_bytes(b"synthetic")
+                    Path(str(path) + ".manifest.json").write_text("{}")
+                if case == "assets":
+                    Path(str(older) + ".assets").mkdir()
+                if case == "replica":
+                    Path(str(older) + ".recovery-point.json").write_text("{}")
+
+                def inspect(args, **kwargs):
+                    latest = Path(args[-1]) == newer
+                    pending = latest and case == "copy-pending"
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout=json.dumps(
+                            {
+                                "reason": "daily",
+                                "createdAt": (
+                                    "2026-01-02T00:00:00Z"
+                                    if latest
+                                    else "2026-01-01T00:00:00Z"
+                                ),
+                                "sha256": "synthetic",
+                                "counts": {"external_assets": int(pending)},
+                            }
+                        ),
+                    )
+
+                with patch("retain_latest_backup.subprocess.run", side_effect=inspect):
+                    if case == "pair":
+                        valid, retained = choose_backups(directory, directory, "node")
+                        self.assertEqual(
+                            [v["path"] for v in valid], [str(newer), str(older)]
+                        )
+                        self.assertEqual(retained, [])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "recovery set"):
+                            choose_backups(directory, directory, "node")
 
     def test_failed_verification_never_selects_a_recovery_point(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -60,7 +105,15 @@ class RetentionSafetyTests(unittest.TestCase):
             backup.write_bytes(b"unrecognized")
             Path(str(backup) + ".manifest.json").write_text("{}")
             result = SimpleNamespace(
-                returncode=0, stdout=json.dumps({"reason": "unknown"})
+                returncode=0,
+                stdout=json.dumps(
+                    {
+                        "reason": "unknown",
+                        "createdAt": "2026-01-01T00:00:00Z",
+                        "sha256": "synthetic",
+                        "counts": {"external_assets": 0},
+                    }
+                ),
             )
             with patch("retain_latest_backup.subprocess.run", return_value=result):
                 with self.assertRaises(ValueError):

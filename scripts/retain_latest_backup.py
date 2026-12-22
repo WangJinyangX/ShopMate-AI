@@ -13,7 +13,14 @@ import subprocess
 from windows_recycle import checked_path, hidden_process_options, recycle_paths
 
 
+def require_pair_directory(directory: Path):
+    for suffix in (".assets", ".recovery-point.json"):
+        if any(directory.glob("shopmate-*.sqlite" + suffix)):
+            raise RuntimeError("Use complete recovery set retention for this directory")
+
+
 def choose_backups(root: Path, directory: Path, node: str):
+    require_pair_directory(directory)
     valid, retained = [], []
     for path in sorted(directory.glob("shopmate-*.sqlite")):
         try:
@@ -36,6 +43,11 @@ def choose_backups(root: Path, directory: Path, node: str):
             if result.returncode:
                 raise ValueError("BACKUP_VERIFICATION_FAILED")
             data = json.loads(result.stdout)
+            # The worker publishes the database pair before copying its images.
+            if data["counts"].get("external_assets", 0):
+                raise RuntimeError(
+                    "Use complete recovery set retention for asset backups"
+                )
             if data.get("reason") not in (
                 "daily",
                 "manual",
@@ -136,6 +148,7 @@ def main():
                 item["path"] for item in retained
             }:
                 raise ValueError("Backup inventory changed; retry on the next run")
+            require_pair_directory(directory)
             result["recycled"] = recycle_paths(targets, directory)
         if result.get("recycled") or retained:
             with log.open("a", encoding="utf-8") as stream:
