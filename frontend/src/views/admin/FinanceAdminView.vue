@@ -17,7 +17,7 @@ import {
 } from "../../domain/finance";
 import { localDate } from "./useAdmin";
 import { useAdminQuery, useAdminPagination } from "./useAdminList";
-import { canOpenAdminPath } from "../../router";
+import { canOpenAdminPath } from "../../domain/adminAccess";
 import { useCommerceMode } from "../../services/commerceMode";
 const { production, loaded } = useCommerceMode();
 const shop = useShop(),

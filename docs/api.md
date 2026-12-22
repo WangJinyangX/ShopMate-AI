@@ -18,7 +18,7 @@
 | `GET /api/live`、`/api/health`                                        | 进程存活及数据库就绪；排空时 health 返回 503           | `backend/src/app.ts`                              |
 | `GET /api/production/config`、`/api/auth/production`、`/api/merchant` | 当前可用产品、验证方式、商家与已发布协议               | `backend/src/production/routes.ts`、`accounts.ts` |
 | 分领域公共／本人／后台读取                                            | 商品分类、购物车、地址、订单、通知及管理集合的分页投影 | `backend/src/read-routes.ts`                      |
-| `GET /api/products/:id/reviews`                                       | 可见评价分页及汇总                                     | `backend/src/app.ts`                              |
+| `GET /api/products/:id/reviews`                                       | 可见评价分页及汇总                                     | `backend/src/read-routes.ts`、`review-query.ts`   |
 | `GET /api/order-requests/:requestId?quoteId=...`                      | 本人下单响应丢失后的归属安全查询                       | `backend/src/app.ts`                              |
 
 `GET /api/state` 返回 410，不用于新接入。分领域路径、筛选及返回投影从 `read-routes.ts` 和 `frontend/src/services/repository.ts` 对照定位。

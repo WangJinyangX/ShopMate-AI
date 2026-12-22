@@ -23,7 +23,6 @@ export const useShop = defineStore("shop", () => {
     () => db.value.users.find((u) => u.id === userSession.value?.id) ?? null,
   );
   const userId = computed(() => user.value?.id ?? "");
-  const admin = computed(() => !!adminSession.value);
   const myCart = computed(() =>
     db.value.carts.filter((i) => i.userId === userId.value),
   );
@@ -62,7 +61,6 @@ export const useShop = defineStore("shop", () => {
     syncStatus,
     user,
     userId,
-    admin,
     userSession,
     adminSession,
     myCart,

@@ -1,3 +1,4 @@
+import { isActiveAfterSale } from "./types";
 import type { AfterSale, Order } from "./types";
 // Shared guidance only; the API independently validates ownership and transitions.
 export function afterSaleState(sale: AfterSale, order?: Order) {
@@ -41,10 +42,7 @@ export function afterSaleState(sale: AfterSale, order?: Order) {
     guidance = "退货物流信息不完整，核对承运商与单号后才能确认收货。";
   if (refundStage && !canRefund)
     guidance = "关联订单当前不可退款，请联系人工客服核对订单状态。";
-  if (
-    !orderMatches &&
-    ["requested", "approved", "returning", "received"].includes(sale.status)
-  )
+  if (!orderMatches && isActiveAfterSale(sale.status))
     guidance = "关联订单数据不可用，请联系人工客服核对后再处理。";
   if (order?.transactionMode === "production")
     guidance = guidance

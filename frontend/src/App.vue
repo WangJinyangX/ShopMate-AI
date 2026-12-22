@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onErrorCaptured } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { canOpenAdminPath } from "./router";
+import { canOpenAdminPath } from "./domain/adminAccess";
 import { useShop } from "./stores/shop";
 import {
   hasPasswordChangeNotice,

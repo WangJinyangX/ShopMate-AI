@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
+import { canOpenAdminPath } from "./domain/adminAccess";
 import { queryText } from "./domain/catalogue";
 import {
   getSession,
@@ -255,26 +256,4 @@ router.beforeEach(async (to) => {
   )
     return "/forbidden";
 });
-export function canOpenAdminPath(path: string, permissions: string[]) {
-  const section = path.split("/")[2] ?? "";
-  const required: Record<string, string[]> = {
-    products: ["catalog"],
-    categories: ["catalog"],
-    inventory: ["warehouse"],
-    warehouses: ["warehouse"],
-    orders: ["warehouse", "support", "finance"],
-    "after-sales": ["warehouse", "support", "finance"],
-    finance: ["finance"],
-    coupons: ["marketing"],
-    reviews: ["catalog", "support"],
-    support: ["support"],
-    knowledge: ["support"],
-    production: ["settings", "finance", "warehouse"],
-    settings: ["settings"],
-  };
-  return (
-    !required[section] ||
-    required[section].some((permission) => permissions.includes(permission))
-  );
-}
 export default router;

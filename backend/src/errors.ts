@@ -7,3 +7,10 @@ export class HttpError extends Error {
     super(message);
   }
 }
+
+export function requireThat(
+  condition: unknown,
+  message: string,
+): asserts condition {
+  if (!condition) throw new HttpError(400, message);
+}

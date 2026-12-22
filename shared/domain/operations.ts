@@ -109,14 +109,6 @@ export interface AuditEntry {
   result: string;
   createdAt: string;
 }
-export interface PageResult<T> {
-  items: T[];
-  total: number;
-  page: number;
-  pageSize: number;
-  pages: number;
-  revision: number;
-}
 export interface Staff {
   id: string;
   username: string;

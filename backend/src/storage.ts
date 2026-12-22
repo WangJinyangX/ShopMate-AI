@@ -1,3 +1,4 @@
+import { reviewStateSql } from "./review-query";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Database, Settings } from "../../shared/domain/types";
 import type { MemberSummary } from "../../shared/domain/operations";
@@ -670,9 +671,8 @@ export function queryPage<T>(
     ["orderId", "order_id"],
   ] as const)
     if (options[key] !== undefined) {
-      const reviewState = `CASE WHEN json_extract(data,'$.deleted')=1 THEN 'deleted' WHEN NOT EXISTS(SELECT 1 FROM order_items i JOIN biz_orders o ON o.key=i.order_id WHERE i.id=json_extract(${table}.data,'$.orderItemId') AND i.product_id=${table}.product_id AND o.user_id=${table}.user_id) THEN 'history' WHEN (SELECT i.refunded_quantity>=i.quantity FROM order_items i WHERE i.id=json_extract(${table}.data,'$.orderItemId')) THEN 'refunded' WHEN json_extract(data,'$.hidden')=1 THEN 'hidden' ELSE 'visible' END`;
       filters.push(
-        `${domain === "reviews" && key === "status" ? `(${reviewState})` : column}=?`,
+        `${domain === "reviews" && key === "status" ? `(${reviewStateSql})` : column}=?`,
       );
       args.push(options[key]!);
     }
