@@ -138,10 +138,17 @@ report.sourceHashes = Object.fromEntries(
     [
       "../src/ai/ai-answer.ts",
       "../src/ai/ai-support.ts",
+      "../src/ai/ai-shopping.ts",
+      "../src/ai/ai-retrieval.ts",
+      "../src/ai/ai-document-worker.ts",
+      "../src/ai/ai-schema.ts",
+      "../src/ai/ai-usage.ts",
       "../src/ai/ai-provider.ts",
       "../src/ai/ai-budget.ts",
       "../src/ai/ai-knowledge.ts",
       "./ai-eval-fixture.ts",
+      "./ai-acceptance-provider.mjs",
+      "./ai-quality-provider.mjs",
       "./ai-eval-cost.mjs",
       "./ai-quality.mjs",
       "./ai-quality-cases.mjs",
@@ -690,6 +697,8 @@ try {
             detail.answer.recommendations?.length === 1 &&
             detail.answer.recommendations[0].skuId === "p01-s1" &&
             detail.answer.recommendations[0].price === 6900 &&
+            detail.answer.productIds?.includes("p01") &&
+            detail.products.some((product) => product.id === "p01") &&
             answerHasAmount(detail.answer.text, 6900),
           detail:
             "only the deliverable SKU within the Guangdong budget is recommended",

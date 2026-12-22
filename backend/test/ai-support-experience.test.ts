@@ -16,6 +16,8 @@ import { renderGroundedAnswer } from "../src/ai/ai-answer";
 import { migrateDatabase } from "../src/migration";
 import { setStock } from "./support/warehouse-fixture";
 import { stockRow } from "../src/warehouse-stock";
+// @ts-expect-error Native mjs protocol double shared with isolated acceptance.
+import { syntheticChat } from "../scripts/ai-quality-provider.mjs";
 
 type Run = Parameters<typeof executeSupportTool>[1];
 let sql: DatabaseSync;
@@ -397,6 +399,7 @@ it.each(["推荐可寄到广东省", "广东省收货，请推荐"])(
       .conversations.find((entry) => entry.id === run.conversation_id)!
       .messages.at(-1)!;
     expect(answer.replyKind).toBe("grounded");
+    expect(answer.productIds).toEqual([product.id]);
     expect(answer.recommendations).toEqual([
       expect.objectContaining({ skuId: product.skus[1]!.id, price: 6900 }),
     ]);
@@ -456,6 +459,46 @@ it.each([
       expect(answer.text).toContain(over!.name);
       expect(answer.recommendations).toBeUndefined();
     }
+  },
+);
+
+it.each([
+  ["SM7587e828205145129189665c2de23b78", true],
+  ["SM13812349876a4000b000abcde1234567", false],
+] as const)(
+  "keeps a verified order reference in masked chat history: %s",
+  async (orderId, scoped) => {
+    const db = readDatabase(sql);
+    const foreignId = "SM7587e828205145129189665c2de23b79";
+    for (const [id, userId] of [
+      [orderId, "u1"],
+      [foreignId, "u2"],
+    ]) {
+      const order = structuredClone(db.orders[0]!);
+      order.id = id;
+      order.userId = userId;
+      order.items.forEach((item) => {
+        item.id = id + "-" + item.id;
+      });
+      db.orders.push(order);
+    }
+    writeDatabase(sql, db);
+    const run = await queued(
+      scoped ? orderId : undefined,
+      `请核对本人订单${orderId}已发出几个包裹，其中几个已确认收货？商品行${orderId}-p01-s1，证件828205145129189665，手机13812349876，${foreignId}，详细地址：${orderId}，${orderId}@example.test`,
+    );
+    let sent: string | undefined;
+    await processSupportRun(sql, run.id, async (messages) => {
+      sent ??= (messages.at(-1) as { content: string }).content;
+      return syntheticChat(messages);
+    });
+    expect(sent).toBe(
+      `请核对本人订单${orderId}已发出几个包裹，其中几个已确认收货？商品行${orderId}-p01-s1，证件[证件号码已隐藏]，手机[手机号码已隐藏]，SM7587e[证件号码已隐藏]c2de23b79，地址：[已隐藏]，[邮箱已隐藏]`,
+    );
+    const answer = readDatabase(sql)
+      .conversations.find((c) => c.id === run.conversation_id)!
+      .messages.at(-1);
+    expect(answer).toMatchObject({ replyKind: "grounded", orderId });
   },
 );
 

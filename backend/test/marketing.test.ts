@@ -5,12 +5,21 @@ import type { Server } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { createApp } from "../src/app";
 import { createAccount } from "../src/auth";
-import { openDatabase, readDatabase, writeDatabase } from "../src/database";
+import {
+  openDatabase,
+  queryPage,
+  readDatabase,
+  writeDatabase,
+} from "../src/database";
 import { createSeed } from "../../shared/domain/seed";
-import { marketingApi, publicReviews } from "../src/marketing";
+import { marketingApi } from "../src/marketing";
 import { commerceApi } from "../src/commerce";
 import { context } from "../src/repository";
-import type { Database, Session } from "../../shared/domain/types";
+import type {
+  Database,
+  Session,
+  PublicReviews,
+} from "../../shared/domain/types";
 
 let sql: DatabaseSync, server: Server, base: string;
 const headers = {
@@ -27,6 +36,16 @@ async function post(path: string, body: unknown, cookie = "") {
 }
 async function snapshot(cookie = "", role = "user") {
   return readSnapshot(base, cookie, role);
+}
+async function publishedReviews(
+  productId: string,
+  page = 1,
+): Promise<PublicReviews> {
+  const response = await fetch(
+    `${base}/api/products/${productId}/reviews?page=${page}`,
+  );
+  expect(response.status).toBe(200);
+  return response.json() as Promise<PublicReviews>;
 }
 beforeEach(async () => {
   sql = openDatabase(":memory:");
@@ -68,7 +87,7 @@ function seed() {
   user = { id: "u1", role: "user", name: "林小满" };
 }
 
-// Privacy fixtures retain valid references so database constraints remain exercised.
+// Each synthetic purchase needs distinct order and line IDs for the review index.
 function privateOrder(db: Database, uid: string, orderId: string) {
   const order = structuredClone(createSeed().orders[0]!);
   order.id = orderId;
@@ -84,7 +103,7 @@ function privateOrder(db: Database, uid: string, orderId: string) {
     type: "payment",
     amount: order.total,
     reference: orderId,
-    note: "有效隐私测试订单",
+    note: "有效测试订单",
     createdAt: order.paidAt!,
   });
   return order;
@@ -423,6 +442,9 @@ describe("profile and marketing boundaries", () => {
   it("refunds discounted quantities exactly once with remainder cents and excludes fully returned reviews", async () => {
     seed();
     const fixture = readDatabase(sql);
+    sql.exec(
+      "INSERT INTO accounts(id,username,name,role,password_hash,created_at) VALUES('u1','buyer','林小满','user','unused',1)",
+    );
     fixture.products[0]!.skus[0]!.price = 101;
     writeDatabase(sql, fixture);
     await run(() => marketingApi.saveCoupon(coupon()));
@@ -461,7 +483,8 @@ describe("profile and marketing boundaries", () => {
     await run(() => commerceApi.shipOrder(orderId, "模拟物流", "TEST-OUT"));
     await run(() => commerceApi.confirmOrder(orderId));
     await run(() => marketingApi.submitReview(review));
-    const publicBody = publicReviews(readDatabase(sql), "p01");
+    const publicBody = await publishedReviews("p01");
+    expect(publicBody.items[0]!.content).toBe(review.content);
     expect(publicBody.items[0]!.displayName).toBe("林**");
     expect(publicBody.items[0]).not.toHaveProperty("userId");
     expect(publicBody.items[0]).not.toHaveProperty("orderId");
@@ -471,7 +494,7 @@ describe("profile and marketing boundaries", () => {
     );
     const reviewId = readDatabase(sql).reviews[0]!.id;
     await run(() => marketingApi.moderateReview(reviewId, true));
-    expect(publicReviews(readDatabase(sql), "p01").total).toBe(0);
+    expect((await publishedReviews("p01")).total).toBe(0);
     await run(() => marketingApi.moderateReview(reviewId, false));
     const refunded: number[] = [];
     for (let i = 0; i < 3; i++) {
@@ -481,7 +504,7 @@ describe("profile and marketing boundaries", () => {
         ]),
       );
       const sale = readDatabase(sql).afterSales[0]!;
-      expect(publicReviews(readDatabase(sql), "p01").total).toBe(1);
+      expect((await publishedReviews("p01")).total).toBe(1);
       refunded.push(sale.refundAmount);
       await run(() => commerceApi.processAfterSale(sale.id, "approve"));
       await expect(
@@ -495,9 +518,7 @@ describe("profile and marketing boundaries", () => {
         run(() => commerceApi.processAfterSale(sale.id, "refund")),
         run(() => commerceApi.processAfterSale(sale.id, "refund")),
       ]);
-      expect(publicReviews(readDatabase(sql), "p01").total).toBe(
-        i === 2 ? 0 : 1,
-      );
+      expect((await publishedReviews("p01")).total).toBe(i === 2 ? 0 : 1);
     }
     expect(refunded).toEqual([67, 68, 68]);
     const db = readDatabase(sql),
@@ -524,28 +545,61 @@ describe("profile and marketing boundaries", () => {
     ).rejects.toThrow("历史");
     expect(readDatabase(sql)).toEqual(before);
   });
-  it("supports deletion, plaintext content, pagination and rating recalculation without identity leaks", () => {
+  it("keeps a review with a line from another purchase in history only", async () => {
     seed();
     const db = readDatabase(sql);
-    const completed = db.orders.find((o) => o.status === "completed")!;
-    const item = completed.items[0]!;
-    for (let i = 0; i < 12; i++)
+    const first = privateOrder(db, "u1", "purchase-1");
+    const second = privateOrder(db, "u1", "purchase-2");
+    db.reviews.push({
+      id: "mismatched",
+      userId: first.userId,
+      orderId: first.id,
+      orderItemId: second.items[0]!.id,
+      productId: "p01",
+      createdAt: first.createdAt,
+      content: "历史评价",
+      rating: 5,
+      hidden: false,
+      deleted: false,
+    });
+    writeDatabase(sql, db);
+    expect(await publishedReviews("p01")).toMatchObject({
+      total: 0,
+      averageRating: 0,
+      items: [],
+    });
+    expect(queryPage(sql, "reviews", { status: "history" }).items).toEqual([
+      expect.objectContaining({ id: "mismatched" }),
+    ]);
+    await expect(
+      run(() => marketingApi.moderateReview("mismatched", false)),
+    ).rejects.toThrow("历史");
+  });
+  it("supports deletion, plaintext content, pagination and rating recalculation without identity leaks", async () => {
+    seed();
+    const db = readDatabase(sql);
+    for (let i = 0; i < 12; i++) {
+      const completed = privateOrder(db, "u1", `purchase-${i}`);
+      const item = completed.items[0]!;
       db.reviews.push({
         id: `r${i}`,
         userId: completed.userId,
         orderId: completed.id,
         orderItemId: item.id,
         productId: item.productId,
-        createdAt: new Date(Date.now() + i).toISOString(),
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
         content: "很好用的商品",
         rating: i < 6 ? 3 : 5,
         hidden: false,
         deleted: false,
       });
-    const one = publicReviews(db, item.productId),
-      two = publicReviews(db, item.productId, 99);
+    }
+    writeDatabase(sql, db);
+    const one = await publishedReviews("p01"),
+      two = await publishedReviews("p01", 99);
     expect(one.items).toHaveLength(10);
     expect(two.items).toHaveLength(2);
+    expect(two.items.map((item) => item.id)).toEqual(["r1", "r0"]);
     expect(two.page).toBe(2);
     expect(one.averageRating).toBe(4);
     expect(Object.keys(one.items[0]!).sort()).toEqual([
@@ -555,8 +609,12 @@ describe("profile and marketing boundaries", () => {
       "id",
       "rating",
     ]);
-    db.reviews[0]!.deleted = true;
-    db.reviews[6]!.hidden = true;
-    expect(publicReviews(db, item.productId).total).toBe(10);
+    await run(() => marketingApi.deleteReview("r0"));
+    await run(() => marketingApi.moderateReview("r1", true));
+    expect(await publishedReviews("p01")).toMatchObject({
+      total: 10,
+      pages: 1,
+      averageRating: 4.2,
+    });
   });
 });

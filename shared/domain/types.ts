@@ -410,6 +410,9 @@ export const orderLabels: Record<OrderStatus, string> = {
   cancelled: "已取消",
   refunded: "已退款",
 };
+export const isActiveAfterSale = (status: AfterSaleStatus) =>
+  status !== "rejected" && status !== "refunded" && status !== "cancelled";
+
 export const afterSaleLabels: Record<AfterSaleStatus, string> = {
   requested: "待审核",
   approved: "已批准",

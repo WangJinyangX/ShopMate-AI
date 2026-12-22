@@ -23,29 +23,25 @@ import {
   requestAfterSaleChange,
 } from "../commerce";
 import { availableStock } from "../commerce-rules";
-import { warehouseAvailability } from "../warehouse-stock";
 import {
-  addressProvince,
-  deliveryProvinces,
-} from "../../../shared/domain/delivery-province";
+  availableBySku,
+  publicProduct,
+  searchProducts,
+  shoppingIntent,
+  requestedDetailFields,
+} from "./ai-shopping";
 import { aiConfig, chat, redactCustomerText } from "./ai-provider";
-import { retrieveKnowledge, sourcesStillValid } from "./ai-knowledge";
+import {
+  retrieveKnowledge,
+  sourcesStillValid,
+  type KnowledgeSource,
+} from "./ai-knowledge";
 import { cancelSupportWork, ensureSupportSchema } from "./ai-schema";
 import { audit, enqueue } from "../runtime";
 import { releaseSnapshot, type DatabaseReadScope } from "../storage";
 import { reserveConsultation, withProviderBudget } from "./ai-budget";
 import { renderGroundedAnswer, answerPresentationSchema } from "./ai-answer";
-import { tokenize } from "./ai-document-worker";
 
-type Source = {
-  id: string;
-  title: string;
-  text: string;
-  page?: number;
-  paragraph?: number;
-  documentId?: string;
-  version?: number;
-};
 type Run = {
   id: string;
   conversation_id: string;
@@ -623,74 +619,6 @@ const toolDefinitions = [
   },
 }));
 
-// When the model omits focus, honor explicit field lists, never a negated or partial match.
-function requestedDetailFields(question: string) {
-  const fields = {
-    用途: "description",
-    描述: "description",
-    材质: "material",
-    材料: "material",
-    价格: "price",
-    单价: "price",
-    库存: "stock",
-    可售库存: "stock",
-  } as const;
-  for (const clause of question.split(/[,，。；;！!？?\n]/)) {
-    const marker = clause.search(/[只仅]/);
-    if (marker < 0 || /[不别勿非没无]/.test(clause.slice(0, marker))) continue;
-    const labels = clause
-      .slice(marker)
-      .replace(
-        /^[只仅](?:需要|想|需|要)?(?:告诉我|了解|知道|显示|提供|查看|查询|回答|问|看|查|说)?/,
-        "",
-      )
-      .replace(/(?:就好|即可)$/, "")
-      .split(/和|与|及|、/)
-      .map((label) => label.trim());
-    if (
-      labels.every((label): label is keyof typeof fields =>
-        Object.hasOwn(fields, label),
-      )
-    )
-      return labels.map((label) => fields[label]);
-  }
-}
-
-function availableBySku(db: Database, deliveryProvince?: string) {
-  const quantities = warehouseAvailability(
-    db,
-    undefined,
-    deliveryProvince ? { region: deliveryProvince } : undefined,
-  );
-  const totals = new Map<string, number>();
-  for (const row of db.warehouseStocks!) {
-    const quantity = quantities.get(row.id);
-    if (quantity !== undefined)
-      totals.set(row.skuId, (totals.get(row.skuId) ?? 0) + quantity);
-  }
-  return totals;
-}
-
-function publicProduct(
-  db: Database,
-  productId: string,
-  available: ReadonlyMap<string, number>,
-) {
-  const p = db.products.find((p) => p.id === productId && p.active);
-  if (!p) throw new HttpError(404, "商品不存在或已下架");
-  return {
-    id: p.id,
-    name: p.name,
-    description: p.description,
-    material: p.material,
-    skus: p.skus.map((s) => ({
-      id: s.id,
-      name: s.name,
-      price: s.price,
-      availableStock: available.get(s.id) ?? 0,
-    })),
-  };
-}
 const orderTimeFormat = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
   year: "numeric",
@@ -764,7 +692,7 @@ export async function executeSupportTool(
   signal: AbortSignal,
   evidence: {
     statedBudget?: number;
-    sources: Source[];
+    sources: KnowledgeSource[];
     products: Set<string>;
     productCaps: Map<string, number | undefined>;
     budgetMatches?: Map<number, boolean>;
@@ -863,69 +791,22 @@ export async function executeSupportTool(
         .strict()
         .parse(raw);
       const maxPrice = evidence.statedBudget ?? modelPrice;
-      const search = query
-        .replace(/推荐|商品|一些|帮我|想买|有没有|家居好物/g, "")
-        .toLowerCase();
-      const terms = [
-        ...new Set([
-          ...(search.match(/[\p{Script=Han}]+|[\p{L}\p{N}]+/gu) ?? []),
-          // Reuse knowledge segmentation without introducing single-character matches.
-          ...tokenize(search)
-            .split(" ")
-            .filter((term) => term.length > 1),
-        ]),
-      ];
-      const available = availableBySku(db, evidence.deliveryProvince);
-      const categories = new Map(db.categories.map((c) => [c.id, c.name]));
-      const matches = db.products
-        .filter(
-          (p) =>
-            p.active &&
-            p.skus.some(
-              (s) =>
-                (available.get(s.id) ?? 0) > 0 &&
-                (maxPrice === undefined || s.price <= maxPrice),
-            ),
-        )
-        .map((p) => ({
-          p,
-          score: terms.reduce(
-            (n, t) =>
-              n +
-              ([
-                p.name,
-                p.subtitle,
-                p.description,
-                p.material,
-                categories.get(p.categoryId) ?? "",
-              ]
-                .join(" ")
-                .toLowerCase()
-                .includes(t)
-                ? 1
-                : 0),
-            0,
-          ),
-        }))
-        .filter((x) => !terms.length || x.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 5)
-        .map(({ p }) => {
-          evidence.products.add(p.id);
-          const priorCap = evidence.productCaps.get(p.id);
-          evidence.productCaps.set(
-            p.id,
-            priorCap === undefined
-              ? maxPrice
-              : Math.min(priorCap, maxPrice ?? priorCap),
-          );
-          const product = publicProduct(db, p.id, available);
-          if (maxPrice !== undefined)
-            product.skus = product.skus.filter(
-              (sku) => sku.availableStock > 0 && sku.price <= maxPrice,
-            );
-          return product;
-        });
+      const matches = searchProducts(
+        db,
+        query,
+        maxPrice,
+        evidence.deliveryProvince,
+      );
+      for (const p of matches) {
+        evidence.products.add(p.id);
+        const priorCap = evidence.productCaps.get(p.id);
+        evidence.productCaps.set(
+          p.id,
+          priorCap === undefined
+            ? maxPrice
+            : Math.min(priorCap, maxPrice ?? priorCap),
+        );
+      }
       if (maxPrice !== undefined && evidence.budgetMatches)
         evidence.budgetMatches.set(
           maxPrice,
@@ -1001,7 +882,7 @@ async function processBudgetedSupportRun(
   const evidence = {
     statedBudget: undefined as number | undefined,
     deliveryProvince: undefined as string | undefined,
-    sources: [] as Source[],
+    sources: [] as KnowledgeSource[],
     products: new Set<string>(),
     productCaps: new Map<string, number | undefined>(),
     budgetMatches: new Map<number, boolean>(),
@@ -1022,38 +903,10 @@ async function processBudgetedSupportRun(
     const msgIndex = c.messages.findIndex((m) => m.id === run.message_id);
     requireThat(msgIndex >= 0, "消息不存在");
     const question = c.messages[msgIndex]!.text.normalize("NFKC");
-    const destination =
-      question.match(
-        /(?:寄到|送到|发到|配送到|收货地是|收货地址在)\s*([\p{Script=Han}]{2,30})/u,
-      )?.[1] ??
-      question.match(
-        /(?:^|[，。；\s])([\p{Script=Han}]{2,8}(?:省|自治区|市))\s*收货/u,
-      )?.[1];
-    if (destination) {
-      const province = addressProvince({ region: destination });
-      if (deliveryProvinces.some((entry) => entry === province))
-        evidence.deliveryProvince = province;
-    }
-    const selecting = /推荐|挑选|选购|想买/.test(question);
-    const comparing = /对比|比较/.test(question);
-    const previous = c.messages[msgIndex - 1];
-    const budgetAmount =
-      question.match(
-        /预算\s*(?:是|为|约|在)?\s*(?:[¥￥]?\s*\d{1,7}(?:\.\d{1,2})?\s*(?:元|块)?\s*[-~–—至到]\s*)?[¥￥]?\s*(\d{1,7}(?:\.\d{1,2})?)(?![\d.])/u,
-      )?.[1] ??
-      question.match(
-        /(?:不超过|最多|最高)\s*[¥￥]?\s*(\d{1,7}(?:\.\d{1,2})?)\s*(?:元|块)/u,
-      )?.[1] ??
-      question.match(
-        /(?<![\d.])(\d{1,7}(?:\.\d{1,2})?)\s*(?:元|块)\s*(?:以内|以下|封顶)/u,
-      )?.[1] ??
-      (previous?.replyKind === "clarify" && previous.text.includes("预算")
-        ? question.match(
-            /^\s*[¥￥]?\s*(\d{1,7}(?:\.\d{1,2})?)\s*(?:元|块)?[。！!\s]*$/u,
-          )?.[1]
-        : undefined);
-    if (budgetAmount !== undefined)
-      evidence.statedBudget = Math.round(Number(budgetAmount) * 100);
+    const { deliveryProvince, selecting, comparing, statedBudget } =
+      shoppingIntent(question, c.messages[msgIndex - 1]);
+    evidence.deliveryProvince = deliveryProvince;
+    evidence.statedBudget = statedBudget;
     const verifiedContext: Record<string, unknown> = {};
     if (evidence.deliveryProvince)
       verifiedContext.deliveryProvince = evidence.deliveryProvince;
@@ -1081,6 +934,10 @@ async function processBudgetedSupportRun(
         evidence.orders.add(order.id);
       } else verifiedContext.orderUnavailable = true;
     }
+    const ownedOrder = sql.prepare(
+      "SELECT 1 FROM biz_orders WHERE key=? AND user_id=?",
+    );
+    const ownsOrder = (id: string) => !!ownedOrder.get(id, run.user_id);
     const messages: Parameters<typeof chat>[0] = [
       {
         role: "system",
@@ -1105,7 +962,7 @@ async function processBudgetedSupportRun(
         .slice(Math.max(0, msgIndex - 12), msgIndex + 1)
         .map((m) => ({
           role: m.role === "user" ? "user" : "assistant",
-          content: redactCustomerText(m.text),
+          content: redactCustomerText(m.text, ownsOrder),
         })),
     ];
     const completedSearches = new Map<string, unknown>();
@@ -1351,25 +1208,21 @@ async function processBudgetedSupportRun(
               const available = availableBySku(db, evidence.deliveryProvince);
               return productIds
                 .map((productId) => {
-                  const product = publicProduct(db, productId, available);
                   if (
+                    evidence.statedBudget === undefined &&
+                    presentation?.productView !== "recommend"
+                  )
+                    return publicProduct(db, productId, available);
+                  requireThat(
                     evidence.statedBudget !== undefined ||
-                    presentation?.productView === "recommend"
-                  ) {
-                    const cap = Math.min(
-                      evidence.productCaps.get(productId) ?? Infinity,
-                      budget ?? Infinity,
-                    );
-                    requireThat(
-                      evidence.statedBudget !== undefined ||
-                        evidence.productCaps.has(productId),
-                      "推荐商品必须先按需求检索",
-                    );
-                    product.skus = product.skus.filter(
-                      (sku) => sku.availableStock > 0 && sku.price <= cap,
-                    );
-                  }
-                  return product;
+                      evidence.productCaps.has(productId),
+                    "推荐商品必须先按需求检索",
+                  );
+                  const cap = Math.min(
+                    evidence.productCaps.get(productId) ?? Infinity,
+                    budget ?? Infinity,
+                  );
+                  return publicProduct(db, productId, available, cap);
                 })
                 .filter((product) => product.skus.length > 0);
             })
@@ -1454,7 +1307,7 @@ async function processBudgetedSupportRun(
             paragraph,
           }),
         ),
-        ...(factual && products.length
+        ...(replyKind === "grounded" && products.length
           ? { productIds: products.map((product) => product.id) }
           : {}),
         ...(recommendations.length ? { recommendations } : {}),

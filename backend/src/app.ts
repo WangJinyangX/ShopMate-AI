@@ -201,40 +201,6 @@ export async function createApp(
   registerSupportRoutes(app, sql);
   registerKnowledgeRoutes(app, sql);
   registerDiagnostics(app, sql, requests);
-  app.get("/api/products/:id/reviews", (req, res) => {
-    const productId = String(req.params.id);
-    const from = `FROM biz_reviews r JOIN order_items i ON i.id=json_extract(r.data,'$.orderItemId') JOIN biz_orders o ON o.key=r.order_id WHERE r.product_id=? AND i.product_id=r.product_id AND o.user_id=r.user_id AND coalesce(json_extract(r.data,'$.hidden'),0)=0 AND coalesce(json_extract(r.data,'$.deleted'),0)=0 AND i.refunded_quantity<i.quantity`;
-    const summary = sql
-      .prepare(
-        `SELECT count(*) AS total,coalesce(round(avg(json_extract(r.data,'$.rating')),1),0) AS averageRating ${from}`,
-      )
-      .get(productId) as { total: number; averageRating: number };
-    const pages = Math.max(1, Math.ceil(summary.total / 10)),
-      requested = Number(req.query.page),
-      page = Math.min(
-        Number.isSafeInteger(requested) && requested > 0 ? requested : 1,
-        pages,
-      );
-    const rows = sql
-      .prepare(
-        `SELECT r.data ${from} ORDER BY r.created_at DESC,r.key DESC LIMIT 10 OFFSET ?`,
-      )
-      .all(productId, (page - 1) * 10) as { data: string }[];
-    const items = rows.map((row) => {
-      const r = JSON.parse(row.data);
-      const u = sql
-        .prepare("SELECT name FROM accounts WHERE id=?")
-        .get(r.userId);
-      return {
-        id: r.id,
-        displayName: `${Array.from(String(u?.name ?? "用户"))[0]}**`,
-        rating: r.rating,
-        content: r.content,
-        createdAt: r.createdAt,
-      };
-    });
-    res.json({ ...summary, page, pages, items });
-  });
   app.get("/api/order-requests/:requestId", (req, res) => {
     const session = findSession(sql, req, "user");
     if (!session) throw new HttpError(401, "登录已失效，请重新登录");

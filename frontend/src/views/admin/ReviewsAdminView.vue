@@ -7,7 +7,7 @@ import type { Review } from "../../domain/types";
 import { useAdminAction } from "./useAdmin";
 import { useAdminQuery, useAdminPagination } from "./useAdminList";
 import { reviewState, reviewLabels } from "../../../../shared/domain/reviews";
-import { canOpenAdminPath } from "../../router";
+import { canOpenAdminPath } from "../../domain/adminAccess";
 import "../../styles/account-commerce.css";
 
 const shop = useShop(),

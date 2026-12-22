@@ -3,7 +3,12 @@ import { computed, ref, watch, onUnmounted } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useShop } from "../../stores/shop";
 import { api } from "../../services/api";
-import { afterSaleLabels, money, dateTime } from "../../domain/types";
+import {
+  afterSaleLabels,
+  isActiveAfterSale,
+  money,
+  dateTime,
+} from "../../domain/types";
 import type { AfterSale } from "../../domain/types";
 import { useAdminAction } from "./useAdmin";
 import { useAdminQuery, useAdminPagination, waitAge } from "./useAdminList";
@@ -432,9 +437,7 @@ async function action(
             type="textarea"
             :rows="3"
             :disabled="
-              busy ||
-              confirming ||
-              ['refunded', 'rejected', 'cancelled'].includes(selected.status)
+              busy || confirming || !isActiveAfterSale(selected.status)
             "
             placeholder="填写审核或收货情况；拒绝时必填" /></el-form-item></el-form
       ><el-alert :title="state?.guidance" type="info" :closable="false" />
