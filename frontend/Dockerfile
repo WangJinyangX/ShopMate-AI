@@ -2,7 +2,9 @@ FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adee
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
 ARG NPM_REGISTRY=https://registry.npmjs.org
-RUN npm ci --registry="${NPM_REGISTRY}"
+ARG NPM_PREFER_OFFLINE=false
+RUN --mount=type=cache,id=shopmate-web-npm24,target=/root/.npm,sharing=locked \
+    npm ci --registry="${NPM_REGISTRY}" --prefer-offline="${NPM_PREFER_OFFLINE}"
 COPY frontend/ ./
 COPY shared/ /app/shared/
 RUN npm run build

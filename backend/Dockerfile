@@ -10,7 +10,9 @@ RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/a
 COPY backend/package*.json ./
 COPY backend/vendor ./vendor
 ARG NPM_REGISTRY=https://registry.npmjs.org
-RUN npm ci --omit=dev --registry="${NPM_REGISTRY}"
+ARG NPM_PREFER_OFFLINE=false
+RUN --mount=type=cache,id=shopmate-api-npm24,target=/root/.npm,sharing=locked \
+    npm ci --omit=dev --registry="${NPM_REGISTRY}" --prefer-offline="${NPM_PREFER_OFFLINE}"
 
 FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
 WORKDIR /app/backend
