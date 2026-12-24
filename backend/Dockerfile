@@ -2,7 +2,11 @@ FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adee
 WORKDIR /app/backend
 ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
 RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/apk/repositories \
-    && apk --timeout 60 add --no-cache poppler-utils
+    && apk --timeout 60 add --no-cache poppler-utils \
+    && awk 'BEGIN { RS=""; FS="\n" } /(^|\n)P:poppler-utils(\n|$)/ { for (i=1; i<=NF; i++) if ($i ~ /^[PVLoc]:/) print $i }' /lib/apk/db/installed > /tmp/poppler-utils.apk-info \
+    && grep -qx 'P:poppler-utils' /tmp/poppler-utils.apk-info \
+    && for f in /usr/bin/pdfinfo /usr/bin/pdftotext /usr/bin/pdftoppm; do apk info --who-owns "$f" | grep -q 'poppler-utils-' || exit 1; done \
+    && sha256sum /usr/bin/pdfinfo /usr/bin/pdftotext /usr/bin/pdftoppm > /tmp/poppler-utils.SHA256SUMS
 COPY backend/package*.json ./
 COPY backend/vendor ./vendor
 ARG NPM_REGISTRY=https://registry.npmjs.org
@@ -21,6 +25,7 @@ RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/a
 COPY --from=dependencies /app/backend/node_modules ./node_modules
 # These three tools use Poppler's Splash renderer; pdftocairo and its Cairo/X11 dependencies are unused.
 COPY --from=dependencies /usr/bin/pdfinfo /usr/bin/pdftotext /usr/bin/pdftoppm /usr/bin/
+COPY --from=dependencies /tmp/poppler-utils.apk-info /tmp/poppler-utils.SHA256SUMS /app/licenses/
 COPY backend/package*.json ./
 COPY backend/src ./src
 COPY shared /app/shared

@@ -44,7 +44,7 @@ sudo -u '#1000' node --input-type=module -e 'import {randomBytes} from "node:cry
 
 先准备 API、Web 和 HTTPS 入口三张镜像。
 
-1. 将 `API_IMAGE`、`WEB_IMAGE` 设为[同版本公开镜像](container-distribution.md)，并将 `VCS_REF` 设为对应的完整提交 SHA。按下方命令拉取。若已用 `docker load` 导入 CI 的 `validated-container-images`，将镜像标记为配置中的名称，跳过拉取。预检会核对两张镜像的 `org.opencontainers.image.revision` 与 `VCS_REF`。
+1. 将 `API_IMAGE`、`WEB_IMAGE` 设为[同版本公开镜像](container-distribution.md)，并将 `VCS_REF` 设为对应的完整提交 SHA。按下方命令拉取。若维护者已用 `docker load` 导入经过独立验收的同一候选归档，并持有实际对应源码和完整证据，将镜像标记为配置中的名称，跳过拉取；普通 CI 的元数据不提供镜像。预检会核对两张镜像的 `org.opencontainers.image.revision` 与 `VCS_REF`。
 2. 使用模板中的 `CADDY_IMAGE=shopmate-ai-edge:local` 时，在同版本源码根目录构建 `edge`。该镜像未随 API/Web 发布。升级时重新构建，避免复用旧的本地标签。构建要求和扫描步骤见 [HTTPS 入口安全说明](security/production-edge-security.md)。
 
 ```sh

@@ -84,9 +84,16 @@ jobs:
       - run: npm run build
       - run: npm audit --audit-level=low --registry=https://registry.npmjs.org
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Run browser regression tests
+        id: baseline_browser
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/baseline_browser.json
+        run: npm run test:e2e -- --reporter=list,json
       - name: Verify production account and payment browser flows over isolated HTTPS
-        run: npx playwright test --config playwright.production.config.ts
+        id: https_browser
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/https_browser.json
+        run: npx playwright test --config playwright.production.config.ts --reporter=list,json
       - name: Build and start isolated Docker deployment
         working-directory: .
         env:
@@ -95,7 +102,20 @@ jobs:
           APP_ORIGINS: http://127.0.0.1:18087
           VCS_REF: ${{ github.sha }}
         run: docker compose -p shopmate-auth-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --build --wait
+      - name: Load the final runtime-only candidate before image and business checks
+        working-directory: .
+        env:
+          ADMIN_PASSWORD: CIContainer123!
+          APP_PORT: "18087"
+          APP_ORIGINS: http://127.0.0.1:18087
+          VCS_REF: ${{ github.sha }}
+        run: |
+          docker image save -o "$RUNNER_TEMP/shopmate-original.tar" shopmate-ai-api:acceptance shopmate-ai-web:acceptance
+          python3 scripts/container_candidate.py prepare --original "$RUNNER_TEMP/shopmate-original.tar" --runtime "$RUNNER_TEMP/shopmate-runtime.tar" --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
+          docker compose -p shopmate-auth-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --no-build --pull never --force-recreate --wait
+          python3 scripts/container_candidate.py stack --project shopmate-auth-ci --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
       - name: Validate production edge and proxy configuration
+        id: production_edge
         working-directory: .
         run: |
           docker build -f deploy/edge/Dockerfile --build-arg VCS_REF="${{ github.sha }}" -t shopmate-ai-edge:acceptance .
@@ -129,39 +149,55 @@ jobs:
           output: edge-vulnerabilities.json
           exit-code: "0"
           skip-setup-trivy: true
+      - name: Summarize scan counts without publishing raw findings
+        if: always()
+        working-directory: .
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          summary = {}
+          for service in ("api", "web", "edge"):
+              report = Path(f"{service}-vulnerabilities.json")
+              if not report.is_file():
+                  summary[service] = {"available": False}
+                  continue
+              entries = json.loads(report.read_bytes())["Results"]
+              counts = {s: 0 for s in ("UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL")}
+              for entry in entries:
+                  for finding in entry.get("Vulnerabilities") or ():
+                      counts[finding["Severity"]] += 1
+              summary[service] = {"available": True, "counts": counts}
+          Path("scan-counts.json").write_text(json.dumps(summary) + "\n")
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: container-vulnerability-reports
-          path: "*-vulnerabilities.json"
-          if-no-files-found: error
+          name: container-scan-counts
+          path: scan-counts.json
+          if-no-files-found: ignore
       - name: Reject all API, Web and edge image vulnerabilities
         working-directory: .
         env:
           TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
         run: |
-          trivy image --scanners vuln --skip-db-update --exit-code 1 shopmate-ai-api:acceptance
-          trivy image --scanners vuln --skip-db-update --exit-code 1 shopmate-ai-web:acceptance
-          trivy image --scanners vuln --skip-db-update --exit-code 1 shopmate-ai-edge:acceptance
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: edge-configuration-check
-          path: |
-            edge-config-evidence.json
-            edge-smoke-result.json
-          if-no-files-found: ignore
+          trivy image --scanners vuln --skip-db-update --exit-code 1 --output "$RUNNER_TEMP/api-scan.txt" shopmate-ai-api:acceptance
+          trivy image --scanners vuln --skip-db-update --exit-code 1 --output "$RUNNER_TEMP/web-scan.txt" shopmate-ai-web:acceptance
+          trivy image --scanners vuln --skip-db-update --exit-code 1 --output "$RUNNER_TEMP/edge-scan.txt" shopmate-ai-edge:acceptance
       - name: Verify proxy security headers and compressed request rejection
         working-directory: .
         env:
           SECURITY_BASE_URL: http://127.0.0.1:18087
         run: node backend/scripts/acceptance/verify-security-headers.mjs
       - name: Verify authentication and traditional commerce through containers
+        id: auth_browser
         env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/auth_browser.json
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18087
           E2E_ADMIN_PASSWORD: CIContainer123!
           E2E_MUTATIONS_ALLOWED: "1"
-        run: npm run test:e2e -- e2e/auth.spec.ts e2e/catalogue-smoke.spec.ts e2e/traditional-container.spec.ts e2e/joint-commerce.spec.ts --output=test-results-container
+        run: npm run test:e2e -- e2e/auth.spec.ts e2e/catalogue-smoke.spec.ts e2e/traditional-container.spec.ts e2e/joint-commerce.spec.ts --output=test-results-container --reporter=list,json
       - name: Container diagnostics
         if: failure()
         working-directory: .
@@ -174,13 +210,17 @@ jobs:
           APP_ORIGINS: http://127.0.0.1:18091
           VCS_REF: ${{ github.sha }}
           ACCEPTANCE_LEGACY_COMMANDS: "false"
-        run: docker compose -p shopmate-operations-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
+        run: |
+          docker compose -p shopmate-operations-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --no-build --pull never --wait
+          python3 scripts/container_candidate.py stack --project shopmate-operations-ci --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
       - name: Verify extended commerce and staff forms through containers
+        id: operations_browser
         env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/operations_browser.json
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18091
           E2E_ADMIN_PASSWORD: CIContainer123!
           E2E_MUTATIONS_ALLOWED: "1"
-        run: npm run test:e2e -- e2e/extension-feature.spec.ts e2e/operations-ui.spec.ts e2e/staff-role-flows.spec.ts --output=test-results-operations
+        run: npm run test:e2e -- e2e/extension-feature.spec.ts e2e/operations-ui.spec.ts e2e/staff-role-flows.spec.ts --output=test-results-operations --reporter=list,json
       - name: Start a fresh maintenance and role acceptance deployment
         working-directory: .
         env:
@@ -191,15 +231,18 @@ jobs:
           ACCEPTANCE_LEGACY_COMMANDS: "false"
           AI_ENABLED: "false"
         run: |
-          docker compose -p shopmate-maintenance-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
+          docker compose -p shopmate-maintenance-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --no-build --pull never --wait
+          python3 scripts/container_candidate.py stack --project shopmate-maintenance-ci --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
           docker compose -p shopmate-maintenance-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml exec -T -e E2E_MUTATIONS_ALLOWED=1 api node --import tsx scripts/acceptance/seed-role-maintenance.ts
       - name: Verify owner recovery and real staff handoffs
+        id: maintenance_browser
         env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/maintenance_browser.json
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18105
           E2E_ADMIN_PASSWORD: CIContainer123!
           E2E_MUTATIONS_ALLOWED: "1"
           E2E_MAINTENANCE_FIXTURE: "1"
-        run: npm run test:e2e -- e2e/maintenance-workbench.spec.ts e2e/final-role-experience.spec.ts --output=test-results-maintenance
+        run: npm run test:e2e -- e2e/maintenance-workbench.spec.ts e2e/final-role-experience.spec.ts --output=test-results-maintenance --reporter=list,json
       - name: Start isolated synthetic AI quality deployment
         working-directory: .
         env:
@@ -208,8 +251,11 @@ jobs:
           APP_ORIGINS: http://127.0.0.1:18104
           VCS_REF: ${{ github.sha }}
           ACCEPTANCE_LEGACY_COMMANDS: "false"
-        run: docker compose -p shopmate-quality-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml -f deploy/compose/compose.quality.yaml up -d --wait
+        run: |
+          docker compose -p shopmate-quality-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml -f deploy/compose/compose.quality.yaml up -d --no-build --pull never --wait
+          python3 scripts/container_candidate.py stack --project shopmate-quality-ci --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
       - name: Verify 40 synthetic AI contracts through real HTTP and tools
+        id: synthetic_matrix
         working-directory: .
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18104
@@ -227,8 +273,11 @@ jobs:
           APP_ORIGINS: http://127.0.0.1:18108
           VCS_REF: ${{ github.sha }}
           ACCEPTANCE_LEGACY_COMMANDS: "false"
-        run: docker compose -p shopmate-quality-holdout-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml -f deploy/compose/compose.quality.yaml up -d --no-build --wait
+        run: |
+          docker compose -p shopmate-quality-holdout-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml -f deploy/compose/compose.quality.yaml up -d --no-build --pull never --wait
+          python3 scripts/container_candidate.py stack --project shopmate-quality-holdout-ci --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
       - name: Verify 18 independent AI task questions
+        id: synthetic_holdout
         working-directory: .
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18108
@@ -239,63 +288,56 @@ jobs:
           AI_QUALITY_SUITE: holdout
           AI_ACCEPTANCE_REPORT: .delivery/ai-quality-holdout-ci.json
         run: node backend/scripts/ai/ai-quality.mjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: ai-quality-contract-report
-          path: .delivery/ai-quality-*-ci*.json
-          include-hidden-files: true
-          if-no-files-found: ignore
       - name: Verify task answers and reload with synthetic providers
+        id: quality_browser
         working-directory: frontend
         env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/quality_browser.json
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:18104
           E2E_AI_TASK_FIXTURE: "1"
-        run: npm run test:e2e -- e2e/ai-task-experience.spec.ts --output=test-results-ai-task
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: browser-test-results
-          path: |
-            frontend/test-results
-            frontend/test-results-container
-            frontend/test-results-operations
-            frontend/test-results-maintenance
-            frontend/test-results-ai-task
-            frontend/test-results-production
-      - name: Export validated container images
-        working-directory: .
-        run: docker image save shopmate-ai-api:acceptance shopmate-ai-web:acceptance | gzip > validated-images.tar.gz
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: validated-container-images
-          path: validated-images.tar.gz
-          retention-days: 1
-  sources:
-    needs: frontend
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: validated-container-images
-          path: .delivery/container-release
-      - name: Load the validated images
-        run: gzip -dc .delivery/container-release/validated-images.tar.gz | docker load
+        run: npm run test:e2e -- e2e/ai-task-experience.spec.ts --output=test-results-ai-task --reporter=list,json
       - name: Collect corresponding container sources and notices
+        id: corresponding_sources
+        working-directory: .
         env:
           SHOPMATE_PATCH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/collect-container-sources.py --api shopmate-ai-api:acceptance --web shopmate-ai-web:acceptance --output .delivery/container-sources
+          python3 scripts/collect-container-sources.py --image-archive "$RUNNER_TEMP/shopmate-original.tar" --runtime-archive "$RUNNER_TEMP/shopmate-runtime.tar" --candidate-receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA" --api shopmate-ai-api:acceptance --web shopmate-ai-web:acceptance --output .delivery/container-sources
           tar --exclude='container-sources/alpine/*/src' -C .delivery -czf container-sources.tar.gz container-sources
           sha256sum container-sources.tar.gz > container-sources.SHA256SUMS
+          sha256sum --check --strict container-sources.SHA256SUMS
+          python3 scripts/verify_source_bundle.py container-sources.tar.gz
+      - name: Retain only numeric acceptance results and the verified candidate identity
+        if: always()
+        working-directory: .
+        env:
+          STEP_BASELINE_BROWSER: ${{ steps.baseline_browser.outcome }}
+          STEP_HTTPS_BROWSER: ${{ steps.https_browser.outcome }}
+          STEP_AUTH_BROWSER: ${{ steps.auth_browser.outcome }}
+          STEP_OPERATIONS_BROWSER: ${{ steps.operations_browser.outcome }}
+          STEP_MAINTENANCE_BROWSER: ${{ steps.maintenance_browser.outcome }}
+          STEP_QUALITY_BROWSER: ${{ steps.quality_browser.outcome }}
+          STEP_PRODUCTION_EDGE: ${{ steps.production_edge.outcome }}
+          STEP_SYNTHETIC_MATRIX: ${{ steps.synthetic_matrix.outcome }}
+          STEP_SYNTHETIC_HOLDOUT: ${{ steps.synthetic_holdout.outcome }}
+          STEP_CORRESPONDING_SOURCES: ${{ steps.corresponding_sources.outcome }}
+        run: python3 scripts/acceptance_counts.py --reports "$RUNNER_TEMP" --revision "$GITHUB_SHA" --output acceptance-counts.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: acceptance-counts
+          path: acceptance-counts.json
+          if-no-files-found: ignore
+          retention-days: 7
+      # Public repository CI verifies the complete candidate but does not distribute
+      # images or upstream source archives before independent redistribution approval.
+      - name: Record non-distributable candidate and corresponding-source identities
+        working-directory: .
+        run: |
+          python3 scripts/distribution_metadata.py --candidate "$RUNNER_TEMP/shopmate-candidate.json" --runtime "$RUNNER_TEMP/shopmate-runtime.tar" --sources container-sources.tar.gz --revision "$GITHUB_SHA" --output distribution-metadata.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: validated-container-sources
-          path: |
-            container-sources.tar.gz
-            container-sources.SHA256SUMS
-          retention-days: 1
+          name: candidate-distribution-metadata
+          path: distribution-metadata.json
+          if-no-files-found: error
+          retention-days: 7

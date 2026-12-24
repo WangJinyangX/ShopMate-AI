@@ -2,12 +2,12 @@
 
 ## 依赖维护
 
-- 后端运行依赖采用 npm 官方兼容版本，更新支付适配器的间接 HTTP 依赖锁；前端更新间接开发工具依赖锁，并移除不再使用的间接锁项。两份 `package.json`、业务代码、支付契约、业务与存储版本和原安全检查要求不变。
+- 后端运行依赖采用 npm 官方兼容版本，更新支付适配器的间接 HTTP 依赖锁；前端更新间接开发工具依赖锁，并移除不再使用的间接锁项。两份 `package.json`、业务代码、支付契约、业务与存储版本和原安全检查要求不变。镜像验收先检查实际层、历史包、从构建阶段复制的 PDF 工具以及对应源码，正式交付前仍须独立审查同一实际候选；普通 CI 仅提供不可推广的元数据。最终运行归档重新加载后再做整镜扫描和容器业务回归，原始扫描及构建证明不作为公开附件。
 - 本次交付验证须覆盖原完整应用检查、安全检查、对应源码、合成交易及已有环境升级。实际验证结论、镜像摘要与对应源码以正式 Release 中列出的对应提交和工作流结果为准。
 
 ## 获取与构建
 
-确认 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases) 中 v0.3.2 已正式公开后，下载同版本源码、容器对应源码包和 SHA256SUMS。公开 Linux/amd64 镜像为 `ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.2` 与 `ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.2`。发布之前，请沿用 [v0.3.1 正式版本](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)及其原始说明，不提前使用未公开标签。生产 HTTPS 入口仍需从同一版本构建。
+确认 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases) 中 v0.3.2 已结束预发布并标为正式版后，下载同版本源码、容器对应源码包和 SHA256SUMS。公开 Linux/amd64 镜像为 `ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.2` 与 `ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.2`。发布之前，请沿用 [v0.3.1 正式版本](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)及其原始说明，不提前使用未公开标签。生产 HTTPS 入口仍需从同一版本构建。
 
 ## 升级与回退
 

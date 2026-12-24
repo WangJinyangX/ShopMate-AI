@@ -60,7 +60,7 @@ node scripts/production/test-production-edge.mjs --image shopmate-ai-edge:local 
 
 输出文件应使用新的路径，避免覆盖原始证据。这里没有 `--vex`、`--ignore-unfixed`、严重级别过滤或自写漏洞过滤器。配置检查只验证明确配置命令、只读挂载、关闭管理接口及预期代理配置，不产生漏洞豁免。TLS 回归使用内部 Docker 网络、合成 Nginx 上游和本地测试证书，客户端正常校验证书；覆盖 HTTPS 代理、转发协议、HSTS、HTTP 跳转、内部路径拦截、gzip、维护阻断及恢复。它不替代公网 ACME 签发或真实生产平台验收。
 
-CI 构建同一 edge 输入，保留完整原始报告，对 API/Web/edge 的所有严重级别统一执行失败门禁。配置及 TLS 结果另存为 `edge-configuration-check`；历史 VEX 记录仅在[历史说明](production-edge-vex.md)中追溯，不参与当前门禁。
+CI 构建同一 edge 输入，对 API/Web/edge 的所有严重级别执行原失败门禁。完整扫描、TLS 与配置结果只在 runner 中用于验证；公开 `container-scan-counts` 仅列扫描可用性与分级数量。历史 VEX 记录仅在[历史说明](production-edge-vex.md)中追溯，不参与当前门禁。
 
 ## 本次本机结果
 
