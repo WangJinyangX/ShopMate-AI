@@ -257,8 +257,14 @@ describe("bounded backup snapshots", () => {
         "inspection.sqlite",
         "inspection.sqlite-wal",
       ])
-        writeFileSync(join(directory, file), "owned staging");
-      writeFileSync(join(directory, "unrecognized.txt"), "preserve");
+        writeFileSync(join(directory, file), "owned staging", {
+          flag: "wx",
+          mode: 0o600,
+        });
+      writeFileSync(join(directory, "unrecognized.txt"), "preserve", {
+        flag: "wx",
+        mode: 0o600,
+      });
       expect(() => cleanBackupScratch(temporaryId)).toThrow();
       expect(readFileSync(join(directory, "unrecognized.txt"), "utf8")).toBe(
         "preserve",
