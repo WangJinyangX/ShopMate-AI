@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "repository": "WangJinyangX/ShopMate-AI",
+  "version": "v0.3.2",
+  "sourceRevision": "2974c7582d9bed5aef7e0dde64eb0f4a1e8d3897",
+  "sourceTree": "d2f2bc5dd6b8139b44ae22eafe02ba70fc11442c",
+  "validationRun": 51576858615,
+  "codeqlRun": 51576858500,
+  "review": {
+    "sourceComplete": true,
+    "actualCandidateVerified": true,
+    "independentReview": true,
+    "businessVerified": true,
+    "aiVerified": true,
+    "recoveryVerified": true,
+    "acceptanceReceiptSha256": "9b27f1f95539a4b40a5a7ed8d10507c14ccb4bc619433f9ff09eb545ec456588"
+  },
+  "artifacts": {
+    "sources": {
+      "name": "container-sources-v0.3.2.tar.gz",
+      "bytes": 759075456,
+      "sha256": "01f632105f1b29200fd4b04f5f7f7a50ea0ff64c777d811872178d2a152896a1"
+    },
+    "checksums": {
+      "name": "SHA256SUMS",
+      "bytes": 98,
+      "sha256": "0b9a7cd225b110b55a9e45d09bb280d0074118a8c1a5d3b8aba5b4098fd74bf3"
+    },
+    "receipt": {
+      "name": "validated-runtime.json",
+      "bytes": 4126,
+      "sha256": "24652ebe5a63b2cc974f1fc212fcaa8c09d2cbacf20bb296b0664600b68c369f"
+    },
+    "runtime": {
+      "name": "validated-images-v0.3.2.tar.gz",
+      "bytes": 188959618,
+      "sha256": "01a8739825410271836c6d8ccd88771c04cf83532be2afdd0a1e32e3e9f23515"
+    }
+  },
+  "candidateArchiveSha256": "sha256:4dcee9799c2b19194844960d95241a470b8486788f615666f94ebd2ac853f194",
+  "candidateArchiveBytes": 189511680,
+  "images": {
+    "api": {
+      "configDigest": "sha256:f8b774c86236cc04d79d2c9cd9f152a09b9bfd61d7a9ccd046bc1bb060e06e8b",
+      "runtimeConfigFingerprint": "sha256:606521df9a6d52b12576e0984ca8167a8fb93479b18c67a1bebfeec0d083c0ac",
+      "orderedDiffIDs": [
+        "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+        "sha256:cb540e45c2e50b1fc73164c6cd17239f87ae803f1e001e0494e2fa9eb90cbd8d",
+        "sha256:b4e5ae444e1da0b8c5fd0ff3893ac468322d35c57300012877997e15af6644a2",
+        "sha256:d9f34054bd2861ec76568b74a9673fbd94a817c25d81bffeaa54f5f1d384f204",
+        "sha256:c753d347f7d4ceebd389e02319cbf5f4a3f4f0b1b3e4167cbbea1a5de2db78fd",
+        "sha256:81925cc1f526864d8aa9538063c13890224cb15f575acb7c23bc63f7465717ce",
+        "sha256:86e1f5270382cdbe825b01b4a6032c0d0d50aa6446df91d24ce634adc06405bd",
+        "sha256:ba585b8c934b8ec1fd7c61cf47084692b8109338c99389f32f0dabb0f7565174",
+        "sha256:5ed389a8d04cddfbf7cdb75d28b56a9429787c763706b7aa4d4d26fbcf507a06",
+        "sha256:5b2b2134f16f4949415cb6c005948852c1b7824969b7ff812a105136e23b4fa3",
+        "sha256:5335c6bd6d20c0bc3275127b2b79f239691c10d68e28a2646f86121228424232",
+        "sha256:09275d3802390907963a96cd0c95d9088a5c3520f49dbda5717510e9285d50d0",
+        "sha256:e27dba7cc5bbf7447e4018a7d7156f1afdd76ca21bcd2e2f13c1f3e43d902248",
+        "sha256:06858382750ca8cdaca9a5e09760a54776a9d88307d287defa036a3a689aca72",
+        "sha256:9a59766d2f610083926cc8f9c86a2795a653ceb0603830d7f23cc2d6d6e1eb8b",
+        "sha256:7ae81a25aab729a3f1102ec0ce6022ab39545b9aa68f4551ca3a434c7177764c",
+        "sha256:5cc0e306f2e2e1f3e873c00d4bb2be1858a06a46a923bb5b23f2cedea1901dba"
+      ]
+    },
+    "web": {
+      "configDigest": "sha256:de7835206d6b34baf11ccb0c4b50a77c5fae74cbec8bdc9365578b246544e5d2",
+      "runtimeConfigFingerprint": "sha256:25166074b5f477ff9adc492a35a46b67dfd87505a89a8410349578f75de4888e",
+      "orderedDiffIDs": [
+        "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+        "sha256:7afe5194397259cd3aa9936415667f54c125e28a64fd17dd59d1ea4663fa5d97",
+        "sha256:fb4eeab0813d51496dc1bcfaf898de32864527993a44e2f1fba9b23d5a6cb00b",
+        "sha256:e5f074e6c5f71d390809b84370187f0ecccd557344e4b92769f1f2b9a7cf80a3",
+        "sha256:0adef21feb58d084d08edc797e7cebdb9f88b17657086e500035c25035241db4",
+        "sha256:182e0545671103b1b3f6655386efb7a83414b78a2c381b049590e703fcece80e",
+        "sha256:e9e58b736279395d00047bd82467e0323edc99e5e7bea9be8f1aa65172d07b2b",
+        "sha256:98541237ff27be1f716cae2f91161d1432544440fefb6d15f221b9e50d1c71b6",
+        "sha256:5da843c69fc365b52679d80aee2c2b91a842b9f57ede7bd11271f7be4b17e10f",
+        "sha256:d7ec70800bc89df65fe82ce81b986c039c2a8058c86fcd7971ba64c14d74a5ed",
+        "sha256:7fdee221bb4383170dced4d8d5ec9231b6ffd608b9bfa2bafce043fd361cc90d",
+        "sha256:4b3a7e60acd9018d557ac5737b6d9707d9dd676b8cb2985fa8f5307febfe5de1",
+        "sha256:3b0cb4dda050d48bcf974c1b9651ccc85f95b5cceef2437d4d6f24eaeb5d6e50"
+      ]
+    }
+  }
+}
