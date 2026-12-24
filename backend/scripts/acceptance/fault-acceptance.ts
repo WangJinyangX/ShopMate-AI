@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
+import { writePrivateReport } from "../private-report-file.mjs";
 import { request as httpRequest } from "node:http";
 import type {
   Address,
@@ -502,8 +502,7 @@ async function main() {
 }
 try {
   await main();
-  await mkdir(dirname(reportPath), { recursive: true });
-  await writeFile(
+  writePrivateReport(
     reportPath,
     JSON.stringify(
       {
@@ -519,8 +518,7 @@ try {
   );
   console.log(`fault acceptance passed: ${reportPath}`);
 } catch (error) {
-  await mkdir(dirname(reportPath), { recursive: true });
-  await writeFile(
+  writePrivateReport(
     reportPath,
     JSON.stringify(
       {
