@@ -13,6 +13,7 @@ from pathlib import Path
 
 from container_layers import inspect_images
 from container_candidate import verify
+from historical_tool_licenses import supplement
 
 
 def run(*args):
@@ -42,13 +43,26 @@ def download(url, target):
             and response.headers.get_content_type() != "application/vnd.github.v3.patch"
         ):
             raise ValueError(f"GitHub did not return a pull request patch: {url}")
+        size = response.headers.get("Content-Length")
         with target.open("wb") as output:
             while chunk := response.read(1024 * 1024):
                 output.write(chunk)
+        if size is not None and target.stat().st_size != int(size):
+            raise ValueError("Incomplete source download")
     receipt = {"url": url, "file": target.name, "sha256": sha256(target)}
     if location != url:
         receipt["resolvedUrl"] = location
     return receipt
+
+
+def verify_release_checksum(checksum_file, filename, digest):
+    records = [
+        line.split()
+        for line in checksum_file.read_text().splitlines()
+        if line.split() and line.split()[-1] == filename
+    ]
+    if records != [[digest, filename]] or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("Node source does not match its official release checksum")
 
 
 def sha256(path):
@@ -107,6 +121,9 @@ def collect(
         final_packages[name] = packages
     chains, layers, layer_details = inspect_images(
         image_archive, expected_images, output / "historical-tool-notices.tar.gz"
+    )
+    manifest["historicalToolSupplements"] = supplement(
+        output / "historical-tool-notices.tar.gz", output, download
     )
     manifest["layerInventories"] = {}
     nginx_versions = set()
@@ -408,12 +425,20 @@ def collect(
         api,
         "--version",
     )
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", node_version):
+        raise ValueError("Unexpected Node source version")
+    node_name = f"node-{node_version}.tar.xz"
+    checksum_file = output / "node-SHASUMS256.txt"
     manifest["downloads"].append(
         download(
-            f"https://nodejs.org/dist/{node_version}/node-{node_version}.tar.xz",
-            output / f"node-{node_version}.tar.xz",
+            f"https://nodejs.org/dist/{node_version}/SHASUMS256.txt", checksum_file
         )
     )
+    receipt = download(
+        f"https://nodejs.org/dist/{node_version}/{node_name}", output / node_name
+    )
+    verify_release_checksum(checksum_file, node_name, receipt["sha256"])
+    manifest["downloads"].append(receipt)
     notices = subprocess.check_output(
         [
             "docker",
