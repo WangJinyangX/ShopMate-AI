@@ -2,10 +2,10 @@
   "schema": 1,
   "repository": "WangJinyangX/ShopMate-AI",
   "version": "v0.3.2",
-  "sourceRevision": "2974c7582d9bed5aef7e0dde64eb0f4a1e8d3897",
-  "sourceTree": "d2f2bc5dd6b8139b44ae22eafe02ba70fc11442c",
-  "validationRun": 51576858615,
-  "codeqlRun": 51576858500,
+  "sourceRevision": "1e68ebe0a6879ca457180946ab8bea6f8f72f686",
+  "sourceTree": "4da9cdfccf3a8e9c2bf58e2f57f285dbfd77a689",
+  "validationRun": 51603782112,
+  "codeqlRun": 51603782106,
   "review": {
     "sourceComplete": true,
     "actualCandidateVerified": true,
@@ -13,36 +13,36 @@
     "businessVerified": true,
     "aiVerified": true,
     "recoveryVerified": true,
-    "acceptanceReceiptSha256": "9b27f1f95539a4b40a5a7ed8d10507c14ccb4bc619433f9ff09eb545ec456588"
+    "acceptanceReceiptSha256": "1f83a2bd77915723b1475c20125eb1262a7bf5d966110058706605c3e825e4e7"
   },
   "artifacts": {
     "sources": {
       "name": "container-sources-v0.3.2.tar.gz",
-      "bytes": 759075456,
-      "sha256": "01f632105f1b29200fd4b04f5f7f7a50ea0ff64c777d811872178d2a152896a1"
+      "bytes": 759075474,
+      "sha256": "0b249713a938c865b5f87146dbbb2d959dd3332137b44dbe1d5d86f9dfe053ce"
     },
     "checksums": {
       "name": "SHA256SUMS",
       "bytes": 98,
-      "sha256": "0b9a7cd225b110b55a9e45d09bb280d0074118a8c1a5d3b8aba5b4098fd74bf3"
+      "sha256": "ef0eb9f5eb813ffd1f7588a824cc69141efc0d6d11c2643811f117fa7605aa75"
     },
     "receipt": {
       "name": "validated-runtime.json",
       "bytes": 4126,
-      "sha256": "24652ebe5a63b2cc974f1fc212fcaa8c09d2cbacf20bb296b0664600b68c369f"
+      "sha256": "7d5278f915d60e9ba5d0bb3e5192970696550c5dd57e8bb7dec63f3fbc3d30cb"
     },
     "runtime": {
       "name": "validated-images-v0.3.2.tar.gz",
-      "bytes": 188959618,
-      "sha256": "01a8739825410271836c6d8ccd88771c04cf83532be2afdd0a1e32e3e9f23515"
+      "bytes": 188959617,
+      "sha256": "b5ccb41ceba14a94fe411c8696cbfd1fded0ec495a097da7551129153a1601d4"
     }
   },
-  "candidateArchiveSha256": "sha256:4dcee9799c2b19194844960d95241a470b8486788f615666f94ebd2ac853f194",
+  "candidateArchiveSha256": "sha256:7e07af3ddf6cef925c038cbc1090a66bf6e77325dd9e3b28f81099b0f459ec69",
   "candidateArchiveBytes": 189511680,
   "images": {
     "api": {
-      "configDigest": "sha256:f8b774c86236cc04d79d2c9cd9f152a09b9bfd61d7a9ccd046bc1bb060e06e8b",
-      "runtimeConfigFingerprint": "sha256:606521df9a6d52b12576e0984ca8167a8fb93479b18c67a1bebfeec0d083c0ac",
+      "configDigest": "sha256:815b103d4edb8467f1af79140e36166e396f37197244fe7fa811ac3f76672101",
+      "runtimeConfigFingerprint": "sha256:71d072d843a43f66dc1d5340c26158b20046e16cd99a7fe3fa5ca6983e079d61",
       "orderedDiffIDs": [
         "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
         "sha256:cb540e45c2e50b1fc73164c6cd17239f87ae803f1e001e0494e2fa9eb90cbd8d",
@@ -64,8 +64,8 @@
       ]
     },
     "web": {
-      "configDigest": "sha256:de7835206d6b34baf11ccb0c4b50a77c5fae74cbec8bdc9365578b246544e5d2",
-      "runtimeConfigFingerprint": "sha256:25166074b5f477ff9adc492a35a46b67dfd87505a89a8410349578f75de4888e",
+      "configDigest": "sha256:75739732c00650e580c8ec29c8732c480233779db5446256b3c9bf62ff1f3fda",
+      "runtimeConfigFingerprint": "sha256:dea4f1760704e5973b0938bcf5e0886d02d721f58de1f6f14f722e134ea7b5d8",
       "orderedDiffIDs": [
         "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
         "sha256:7afe5194397259cd3aa9936415667f54c125e28a64fd17dd59d1ea4663fa5d97",
@@ -76,10 +76,10 @@
         "sha256:e9e58b736279395d00047bd82467e0323edc99e5e7bea9be8f1aa65172d07b2b",
         "sha256:98541237ff27be1f716cae2f91161d1432544440fefb6d15f221b9e50d1c71b6",
         "sha256:5da843c69fc365b52679d80aee2c2b91a842b9f57ede7bd11271f7be4b17e10f",
-        "sha256:d7ec70800bc89df65fe82ce81b986c039c2a8058c86fcd7971ba64c14d74a5ed",
-        "sha256:7fdee221bb4383170dced4d8d5ec9231b6ffd608b9bfa2bafce043fd361cc90d",
-        "sha256:4b3a7e60acd9018d557ac5737b6d9707d9dd676b8cb2985fa8f5307febfe5de1",
-        "sha256:3b0cb4dda050d48bcf974c1b9651ccc85f95b5cceef2437d4d6f24eaeb5d6e50"
+        "sha256:ba2a244562791b5769dcf239647f7e48fb2f786f6036d755693e7cc1964907d4",
+        "sha256:24b756ef7819bdab772bdb4912c2f7d0d547c62ce7b09dfbf2a7a8bb8366ec97",
+        "sha256:d52227483a991d5c7d18da28ca6ab521a0aa3af35be6e35aa4c08f4d58f1a7da",
+        "sha256:1eb2f867fce2fa79611d6e1db31b519eef616f53eb4bdb7e4d3e9ea0890c2233"
       ]
     }
   }
