@@ -11,7 +11,7 @@
 
 ## 获取与构建
 
-发布后从 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases) 获取同版本源码、容器对应源码包和 SHA256SUMS。公开 Linux/amd64 镜像为 `ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.1` 与 `ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.1`。仅在两者均已发布后使用。生产 HTTPS 入口仍需从同一版本构建。
+本版已正式发布，从 [v0.3.1 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1) 获取同版本源码、容器对应源码包和 SHA256SUMS。公开 Linux/amd64 镜像为 `ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.1` 与 `ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.1`。生产 HTTPS 入口仍需从同一版本构建。
 
 Web 构建配方移至 `frontend/Dockerfile`，API 仍使用 `backend/Dockerfile`。构建上下文保持仓库根目录。直接调用 Docker 构建 Web 时请使用 `docker build -f frontend/Dockerfile -t shopmate-ai-web:local .`。使用 Compose 无需更改命令。开发测试使用独立数据库，页面审查脚本要求显式设置隔离服务地址。
 

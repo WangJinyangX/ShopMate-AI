@@ -70,7 +70,7 @@ flowchart LR
 
 ### 2. 获取项目与配置
 
-先在 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases) 确认目标版本已发布。以下以 v0.3.1 为例，若尚未发布，请按最近正式版的说明安装。
+当前正式版本为 [v0.3.1](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)。以下使用该标签的源码与公开镜像部署。
 
 ```sh
 git clone --branch v0.3.1 https://github.com/WangJinyangX/ShopMate-AI.git
@@ -149,7 +149,9 @@ docker compose ps
 
 ## 测试与质量验证
 
-当前版本的验收详情见 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases)。以下历史基线来自 [v0.3.0 发布验收](docs/releases/release-v0.3.0.md#评测与验收)，使用合成商品、政策和订单。下表区分模拟模型回归和最终镜像上的真实模型调用。
+[v0.3.1 正式发布验收](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)与[主线验证](https://github.com/WangJinyangX/ShopMate-AI/actions/runs/51076832960)：合成协议契约 40/40、独立任务 18/18。最终制品真实模型任务首轮 17/18、实时事实 3/4，各有一次上游请求失败；同制品定向复测分别 5/5、1/1。12 个固定检索探针目标均进入选用结果。公开镜像隔离新装浏览器模拟交易 7/7，旧库 82 表完整性核验及日常启动复核通过。定向复测不覆盖全部任务，不代表真实支付、退款、通知或物流已验收。
+
+以下历史基线来自 [v0.3.0 发布验收](docs/releases/release-v0.3.0.md#评测与验收)，使用合成商品、政策和订单。下表区分模拟模型回归和最终镜像上的真实模型调用。
 
 | 验证项目                                                                            | 首轮                           | 复测  |
 | ----------------------------------------------------------------------------------- | ------------------------------ | ----- |
