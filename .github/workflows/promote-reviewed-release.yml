@@ -1,0 +1,61 @@
+name: Promote reviewed release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing reviewed version manifest (vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: reviewed-release-${{ inputs.version }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'WangJinyangX/ShopMate-AI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact reviewed source, tag, main checks and prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/promotion_manifest.py preflight --version "$VERSION"
+  publish:
+    needs: preflight
+    if: github.repository == 'WangJinyangX/ShopMate-AI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Independently verify the exact release approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/promotion_manifest.py preflight --version "$VERSION"
+      - name: Anonymously verify sources then load exact reviewed runtime bytes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/promotion_manifest.py obtain --version "$VERSION" --directory "$RUNNER_TEMP/shopmate-reviewed-release"
+      - name: Recheck reviewed identities and publish two immutable tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/promotion_manifest.py publish --version "$VERSION" --directory "$RUNNER_TEMP/shopmate-reviewed-release"
