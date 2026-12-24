@@ -1,3 +1,4 @@
+import type { Page, Route } from "@playwright/test";
 import { readSnapshot } from "./api-snapshot";
 import {
   test,
@@ -10,26 +11,98 @@ test.beforeEach(() => {
 });
 const headers = { "X-ShopMate-Request": "1" };
 
+// Keep genuine initial reads, then hold later refresh responses only while
+// testing the manual recovery action. A real periodic refresh can otherwise
+// remove the warning between repairing session storage and clicking its button.
+async function controlRecoveryRefresh(page: Page) {
+  const pattern = /\/api\/(?:bootstrap|collections\/[^/?]+)(?:\?|$)/;
+  let held = false;
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const handler = async (route: Route) => {
+    const response = await route.fetch();
+    if (held) await barrier;
+    await route.fulfill({ response });
+  };
+  await page.route(pattern, handler);
+  return {
+    async hold() {
+      held = true;
+      // Let any already delivered response finish updating Vue before editing
+      // storage. Later bootstrap and collection responses remain held.
+      await page.evaluate(async () => {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+      });
+    },
+    async resume() {
+      held = false;
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+    },
+  };
+}
+
 test("损坏的请求恢复记录显示错误，修复存储后可重新读取", async ({ page }) => {
+  const refresh = await controlRecoveryRefresh(page);
+  try {
+    await page.addInitScript(() =>
+      sessionStorage.setItem("shopmate:pending-commands", "[null]"),
+    );
+    await page.goto("/");
+    await expect(page.locator(".sheet-frame").first()).toBeVisible();
+    await refresh.hold();
+    const warning = page
+      .getByRole("alert")
+      .filter({ hasText: "请求恢复记录损坏" });
+    await expect(warning).toBeVisible();
+    await expect(page.getByText(/个提交结果待核对/)).toHaveCount(0);
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("shopmate:pending-commands"),
+      ),
+    ).toBe("[null]");
+    await page.evaluate(() =>
+      sessionStorage.setItem("shopmate:pending-commands", "[]"),
+    );
+    await page.getByRole("button", { name: "重新读取恢复记录" }).click();
+    await expect(warning).toHaveCount(0);
+  } finally {
+    await refresh.resume();
+  }
+});
+
+test("修复损坏的恢复记录后，后台刷新也可自动更新提示", async ({ page }) => {
   await page.addInitScript(() =>
     sessionStorage.setItem("shopmate:pending-commands", "[null]"),
   );
   await page.goto("/");
+  await expect(page.locator(".sheet-frame").first()).toBeVisible();
   const warning = page
     .getByRole("alert")
     .filter({ hasText: "请求恢复记录损坏" });
   await expect(warning).toBeVisible();
-  await expect(page.getByText(/个提交结果待核对/)).toHaveCount(0);
   expect(
     await page.evaluate(() =>
       sessionStorage.getItem("shopmate:pending-commands"),
     ),
   ).toBe("[null]");
+  const refreshed = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/bootstrap" && response.ok(),
+  );
   await page.evaluate(() =>
     sessionStorage.setItem("shopmate:pending-commands", "[]"),
   );
-  await page.getByRole("button", { name: "重新读取恢复记录" }).click();
+  await refreshed;
   await expect(warning).toHaveCount(0);
+  await expect(page.getByText(/个提交结果待核对/)).toHaveCount(0);
 });
 
 test("恢复记录损坏时后台任务面板仍可读取，刷新后恢复正常提示", async ({
@@ -39,18 +112,24 @@ test("恢复记录损坏时后台任务面板仍可读取，刷新后恢复正�
     headers,
     data: { role: "admin", username: "admin", password: TEST_ADMIN_PASSWORD },
   });
-  await page.addInitScript(() =>
-    sessionStorage.setItem("shopmate:pending-commands", "[null]"),
-  );
-  await page.goto("/admin/operations?tab=jobs");
-  await expect(page.locator(".maintenance-panel")).toBeVisible();
-  await expect(
-    page.locator(".maintenance-panel").getByRole("alert"),
-  ).toContainText("请求恢复记录损坏");
-  await page.evaluate(() =>
-    sessionStorage.setItem("shopmate:pending-commands", "[]"),
-  );
-  await page.getByRole("button", { name: "重新读取恢复记录" }).click();
+  const refresh = await controlRecoveryRefresh(page);
+  try {
+    await page.addInitScript(() =>
+      sessionStorage.setItem("shopmate:pending-commands", "[null]"),
+    );
+    await page.goto("/admin/operations?tab=jobs");
+    await expect(page.locator(".maintenance-panel")).toBeVisible();
+    await refresh.hold();
+    await expect(
+      page.locator(".maintenance-panel").getByRole("alert"),
+    ).toContainText("请求恢复记录损坏");
+    await page.evaluate(() =>
+      sessionStorage.setItem("shopmate:pending-commands", "[]"),
+    );
+    await page.getByRole("button", { name: "重新读取恢复记录" }).click();
+  } finally {
+    await refresh.resume();
+  }
   await page.getByRole("button", { name: "刷新任务", exact: true }).click();
   await expect(
     page.getByText("请求恢复记录损坏，请核对已提交记录", { exact: true }),
