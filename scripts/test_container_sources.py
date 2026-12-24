@@ -56,9 +56,11 @@ class ContainerSourceTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"SHOPMATE_PATCH_TOKEN": "test-only"})
     def test_normal_download_has_no_github_authorization(self):
+        response = io.BytesIO(b"public")
+        response.headers = Message()
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(
-                sources.urllib.request, "urlopen", return_value=io.BytesIO(b"public")
+                sources.urllib.request, "urlopen", return_value=response
             ) as urlopen:
                 sources.download("https://example.org/source", Path(directory) / "src")
             self.assertFalse(urlopen.call_args.args[0].has_header("Authorization"))
@@ -107,6 +109,34 @@ class ContainerSourceTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             worker.join()
+
+    def test_source_response_length_must_match(self):
+        response = io.BytesIO(b"truncated")
+        response.headers = Message()
+        response.headers["Content-Length"] = "100"
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("urllib.request.urlopen", return_value=response):
+                with self.assertRaises(ValueError):
+                    sources.download(
+                        "https://example.test/source.tar", Path(directory) / "source"
+                    )
+
+    def test_official_source_checksum_must_be_unique_and_exact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = Path(directory) / "SHASUMS256.txt"
+            filename = "node-v24.22.3.tar.xz"
+            digest = "a" * 64
+            valid = f"{digest}  {filename}\n"
+            ledger.write_text(valid)
+            sources.verify_release_checksum(ledger, filename, digest)
+            for invalid in (
+                valid + valid,
+                "b" * 64 + "  " + filename,
+                valid.replace(filename, "other.tar.xz"),
+            ):
+                ledger.write_text(invalid)
+                with self.assertRaises(ValueError):
+                    sources.verify_release_checksum(ledger, filename, digest)
 
 
 if __name__ == "__main__":

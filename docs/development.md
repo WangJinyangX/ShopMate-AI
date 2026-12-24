@@ -14,6 +14,8 @@
 
 若已定位 `npm ci` 的某个依赖下载持续 `ECONNRESET`，先核对具体 tarball URL、HTTPS 可达性和原锁文件的 integrity。两份 Dockerfile 另提供仅构建期的 `NPM_REGISTRY`，默认 `https://registry.npmjs.org`，可显式运行 `docker compose build --build-arg NPM_REGISTRY=https://registry.npmmirror.com`。它沿用 [npm 的 registry 覆盖规则](https://docs.npmjs.com/cli/v11/using-npm/config/#replace-registry-host)，不改写锁文件的版本、resolved 或 integrity，也不关闭 TLS 校验；锁文件原有非默认 registry URL 仍按 npm 规则处理。不要通过删除锁文件、关闭校验或无限重试掩盖下载问题。正常构建与 CI 不设置该参数时继续使用默认配置。
 
+API 与 Web 的构建阶段分别使用项目专属 BuildKit npm 内容缓存；缓存不复制进运行镜像。默认仍联网执行原 `npm ci` 且按锁校验内容。已确认缓存仅含当前锁中逐包 integrity 校验过的可信 tarball 时，可以显式运行 `docker compose build --build-arg NPM_PREFER_OFFLINE=true` 优先读取缓存；缺件仍从声明来源获取。不复制其他项目缓存、索引、日志、配置或凭据，不改变锁文件、npm 审计与整镜安全门禁。CI 不传此参数时保持默认行为。
+
 宿主机 `.npmrc` 的 registry 不会自动传入 Docker 构建。需要持续使用已验证的镜像源时，将以下 `build.args` 合入本机 `compose.override.yaml` 的对应服务，保留已有的环境和备份设置。该本机文件不提交 Git；随后正常执行 `docker compose build` 即可使用此配置。
 
 ```yaml
@@ -131,9 +133,9 @@ docker scout cves local://shopmate-ai-api:local
 docker scout cves local://shopmate-ai-web:local
 ```
 
-CI 使用 Trivy 扫描 API、Web 和生产 HTTPS 入口镜像中的系统包及应用库，所有等级报告保存在 `container-vulnerability-reports` 构件中。当前镜像门禁覆盖所有严重级别，包括尚无修复版本的条目。npm 审计用于项目的 npm 依赖，镜像验收以实际扫描结果为准。
+CI 使用 Trivy 扫描 API、Web 和生产 HTTPS 入口镜像中的系统包及应用库，完整报告仅在本次 runner 上用于判定；公开的 `container-scan-counts` 只列出三种镜像的报告是否可用及各级数量，不包含逐项发现。每次运行的 `acceptance-counts` 只包含各合成阶段的实际状态、可获得的计数、源码提交和已准备候选的摘要；未运行或缺报告不会记为通过。Playwright 保留 expected / unexpected / flaky / skipped，AI 区分通过、失败与未运行，不公开问题、回答、账户、日志或浏览器追踪。当前镜像门禁覆盖所有严重级别，包括尚无修复版本的条目。npm 审计用于项目的 npm 依赖，镜像验收以实际扫描结果为准。
 
-全部验证通过后，CI 导出 `validated-container-images` 构件（保留 1 天）。需要使用已验证的相同镜像时，可下载并解压其中的 `validated-images.tar.gz`，使用 `docker load` 导入，再将 `shopmate-ai-api:acceptance`、`shopmate-ai-web:acceptance` 标记为各自的 `:local` 标签，核对镜像的 `org.opencontainers.image.revision` 与通过 CI 的提交一致后，执行 `docker compose up -d --no-build --force-recreate --wait`。已有业务数据卷保持不变。
+普通 CI 在同一 runner 上完成全部候选和对应源码验证后，只导出 `candidate-distribution-metadata`：提交、有序镜像层与配置摘要、归档摘要、校验后的源包成员数。它恒为 `promotionAllowed=false`，不包含可加载镜像或源码内容，也不能用于发布。根据[容器分发说明](container-distribution.md)取得正式公开镜像，或者保留独立核验过的本地候选并在 Docker 中加载；不能以元数据替代二进制和对应源码的实际审查。已有业务数据卷保持不变。
 
 **运行浏览器测试前先核对目标。** 默认不设置 `PLAYWRIGHT_BASE_URL` 和 `PLAYWRIGHT_DATABASE_PATH`，Playwright 会启动隔离后端和 Vite，使用 `backend/.e2e/shopmate.sqlite`。运行前释放 3001/5173 端口。Windows 默认使用已安装的 Edge。Linux 需在 `frontend` 目录先执行 `npx playwright install --with-deps chromium`。
 

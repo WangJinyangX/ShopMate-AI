@@ -4,11 +4,11 @@ API 和 Web 镜像适用于 Linux/amd64，分别发布到 `ghcr.io/wangjinyangx/
 
 ## 获取和启动
 
-当前正式版为 `v0.3.1`。按 [README](../README.md#快速部署) 获取源码，从标签中的 `.env.example` 初始化 `.env`，设置管理员密码和所需的数据路径。在 `.env` 中按下方示例设置镜像变量。公开镜像无需安装 Node.js/npm、本机构建或 GitHub 登录。
+以下以 `v0.3.2` 为例，确认该版本正式公开后再使用；如尚未发布，使用 [v0.3.1 说明](https://github.com/WangJinyangX/ShopMate-AI/blob/v0.3.1/docs/container-distribution.md)。按 [README](../README.md#快速部署) 获取源码，从标签中的 `.env.example` 初始化 `.env`，设置管理员密码和所需的数据路径。在 `.env` 中按下方示例设置镜像变量。公开镜像无需安装 Node.js/npm、本机构建或 GitHub 登录。
 
 ```dotenv
-API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.1
-WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.1
+API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.2
+WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.2
 ```
 
 ```sh
@@ -29,9 +29,9 @@ docker compose ps
 
 每个容器发布版本的 Release 附带 `container-sources-vX.Y.Z.tar.gz` 和 `SHA256SUMS`，提供：
 
-- API/Web 实际安装的 Alpine 包名、版本、许可、来源和构建提交。
+- API/Web 实际层中出现的 Alpine 包名、版本、许可、来源和构建提交，包括后续升级覆盖的记录；每个层的解压摘要均与受测配置逐项核对。另保留官方镜像早期层中 npm/Yarn 的包声明和原有许可，以及从构建阶段复制的三个 PDF 工具的包来源及文件摘要。
 - 各 Alpine 包对应提交的 APKBUILD、补丁和安装脚本，以及由官方 `abuild fetch verify` 下载并校验的源文件；包括 GCC Runtime Library Exception 等上游文件。
-- 实际 Node.js 版本的源码及完整许可；Nginx 对应版本源码及许可。
+- 实际 Node.js 版本的源码及完整许可；源码须与 Node 官方同版本校验清单的唯一 SHA-256 条目匹配。历史 npm 工具在实际层中识别到已核实的缺文件版本时，附原上游声明、精确提交和经校验的许可补件；规范许可证与作者原署名分别标明，缺失的上游版权正文不会自行补写。Nginx 对应版本源码及许可。
 - 实际 sharp-libvips 版本的上游构建脚本、平台配置、全部组件源码、补丁及第三方通知；组件版本与镜像内 `versions.json` 逐项匹配。
 - npm 包声明和原有许可/通知、浏览器构建生成的许可、字体许可和图片署名，以及文件摘要。
 
@@ -41,8 +41,14 @@ docker compose ps
 
 ## 维护发布
 
-Alpine 源文件优先从官方 `distfiles` 镜像取得，仍由 APKBUILD 的原始摘要校验；镜像缺失时按 `abuild` 原有流程访问上游，任何获取或摘要错误均中止。源码收集作为依赖镜像验收的独立 CI 作业，传输失败后可只重跑该作业，不必重新执行已经通过的交易测试。
+Alpine 源文件优先从官方 `distfiles` 镜像取得，仍由 APKBUILD 的原始摘要校验；镜像缺失时按 `abuild` 原有流程访问上游，任何获取或摘要错误均中止。 sharp-libvips 构建配方中 HarfBuzz 14.5.0 的 GitHub 标签归档与同一官方发布的 `harfbuzz-14.5.0.tar.xz` 是不同的归档字节。此固定版本仅采用已与官方不可变标签树完整验证等价的官方发行归档：核对固定官方 SHA-256、长度、全部 3851 个 Git blob、文件类型、执行位及原许可；清单保留构建配方原 URL、实际官方 URL 与树证明，不伪装为原 tar.gz。其他版本及来源仍按原配方获取。对应源码与许可材料在运行原业务和安全检查的同一台 runner 上，从实际待分发归档及同一组受测镜像收集。公开仓库的普通 CI 只保留 `candidate-distribution-metadata` 和检查计数；不会提供未完成独立再分发审查的对应源码归档或镜像。该回执恒为 `promotionAllowed=false`，不是发布输入，不能据此宣称 CI 镜像已可交付。正式 Release 的对应源附件须覆盖公开镜像的整个可下载期。
 
-先在目标提交上完成 `Application validation`，保留其中验收过的镜像和已校验源码材料。创建新的版本 Tag 后，手动运行 `Publish validated containers`，填写版本及成功 CI 的 run ID。该流程核对提交和成功状态，下载同一镜像和源码材料，再创建草稿 Release 并推送版本化镜像；不重新构建、不部署生产，也不更新 `latest`。
+构建后的 Docker 保存归档可能还含其他平台描述符或原始构建证明，并不是正式运行归档。CI 只从中选择两个镜像的原始配置和有序层字节，另制运行归档、重新加载，并禁止重新构建或拉取替代镜像，逐栈核对实际运行的 API/Web（含合成提供商）后执行整镜扫描和容器业务回归。转换不会改变运行配置和层内容，但归档、OCI 索引或 Registry manifest 摘要可以不同。运行归档的配置摘要、层顺序、源码提交、构建归档与最终归档的各自摘要记录在 `validated-runtime.json`；对应源码中的 `candidate.json` 与它逐字节相同。该回执不是第三方签名或原始 provenance 文件。
 
-新建 GHCR 包可能初始为私有。维护者须按公开发布范围设置包可见性，发布附带源码材料的 Release，再匿名拉取并核对镜像摘要、来源和许可入口。完成这些检查后才将本轮交付记为公开可用。Packages 列表读取失败与镜像推送、指定版本读取分别判断。
+确认目标主线提交上原工程、业务、安全、许可和独立复核均已通过，且独立审查实际待分发的同一候选及完整对应材料。普通 CI 没有发布写权限，只提供不可推广的检查元数据；已移除不再具备合法制品输入的旧发布工作流。由有发布权限的维护者在受控环境，从同一精确主线提交的实际已验收运行归档、对应源归档和身份回执直接交付，不用 CI 元数据充当制品，也不在发布时重新构建另一份镜像。取得并独立验证完整对应材料以前，不创建正式版本 Tag。受控发布须先创建草稿、附好全部经审查的源材料，再将同一 Release 标注为非 Latest 的预发布；匿名核实整包、逐成员摘要及精确候选回执，检查 API/Web 两个版本标签均无冲突后才推送该候选。不部署生产，不更新 GHCR 的 `latest` 标签。
+
+受控维护环境没有现成包写权限时，可由同仓的 `Promote reviewed release` 手动工作流推广已经独立验收的候选。普通 CI 仍只读、只保留三份元数据；发布工作流不下载任何 CI 制品、不接受任意运行编号或 URL。它只接受主线已审查的 `deploy/release/manifests/<version>.json`：清单固定真实源码提交、树、主线 CI 与 CodeQL 聚合结果、两镜像配置和层，以及完整源码、身份回执和运行归档的长度与摘要。先选择真实源码提交 S 并结束候选验收，再单独提交仅增加发布清单的主线 P；版本 Tag 始终绑定 S，不用 P 重新构建。清单不包含凭据或私有记录。
+
+在来源材料已经匿名可取并核验后，才向同一非 Latest 预发布附加临时的 `validated-images-<version>.tar.gz`，保留 `validated-runtime.json` 与 `SHA256SUMS`。工作流只读预检以及有限包写权限的发布阶段均复核同一精确清单；从固定同仓公开 Release 匿名获取、核对源码及运行候选后只加载同一经过审查的镜像（不执行其中程序、不重建），两个版本标记确实不存在才执行推送。未完成审核、权限不足、来源不完整或实际身份不一致时停止。临时运行归档在实际公开拉取、安装、升级和最终验收通过后才可从 Release 清理，对应源码及摘要始终保留。没有真实已审核候选前无需创建发布清单。
+
+新建 GHCR 包可能初始为私有。只有对应源码已经可匿名取得，才可按发布范围公开镜像。用空白客户端匿名拉取两镜像，核对来源、配置与层身份；从新安装完成合成业务验收，并验证原非生产环境的升级和数据一致性。全部通过后，才把同一 Release 更新为正式版并设为 Latest、换上正式版本说明。任何步骤失败都保留对应源和预发布状态，不改写已有镜像、Tag 或既有正式版本；不要把镜像已推送写成验收已完成。

@@ -11,6 +11,11 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
+from container_layers import inspect_images
+from container_candidate import verify
+from historical_tool_licenses import supplement
+from sharp_source_archive import download_sharp_source
+
 
 def run(*args):
     return subprocess.check_output(args, text=True).strip()
@@ -39,13 +44,26 @@ def download(url, target):
             and response.headers.get_content_type() != "application/vnd.github.v3.patch"
         ):
             raise ValueError(f"GitHub did not return a pull request patch: {url}")
+        size = response.headers.get("Content-Length")
         with target.open("wb") as output:
             while chunk := response.read(1024 * 1024):
                 output.write(chunk)
+        if size is not None and target.stat().st_size != int(size):
+            raise ValueError("Incomplete source download")
     receipt = {"url": url, "file": target.name, "sha256": sha256(target)}
     if location != url:
         receipt["resolvedUrl"] = location
     return receipt
+
+
+def verify_release_checksum(checksum_file, filename, digest):
+    records = [
+        line.split()
+        for line in checksum_file.read_text().splitlines()
+        if line.split() and line.split()[-1] == filename
+    ]
+    if records != [[digest, filename]] or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("Node source does not match its official release checksum")
 
 
 def sha256(path):
@@ -61,14 +79,29 @@ def apk_packages(text):
     ]
 
 
-def collect(api, web, output):
+def collect(
+    api, web, output, image_archive, runtime_archive, candidate_receipt, revision
+):
+    candidate = verify(
+        runtime_archive,
+        candidate_receipt,
+        revision,
+        image_archive,
+        require_local_id=True,
+    )
     output.mkdir(parents=True, exist_ok=False)
     manifest = {"images": {}, "downloads": [], "alpineSources": []}
     origins = {}
+    expected_images = {}
+    final_packages = {}
     for name, image in [("api", api), ("web", web)]:
         metadata = json.loads(run("docker", "image", "inspect", image))[0]
+        original_id = candidate["images"][name]["originalId"]
+        expected_images[original_id] = metadata["RootFS"]["Layers"]
         manifest["images"][name] = {
             "id": metadata["Id"],
+            "originalId": original_id,
+            "configDigest": candidate["images"][name]["configDigest"],
             "revision": metadata["Config"]["Labels"][
                 "org.opencontainers.image.revision"
             ],
@@ -86,17 +119,105 @@ def collect(api, web, output):
         )
         packages = apk_packages(installed)
         (output / f"{name}-apk.json").write_text(json.dumps(packages, indent=2) + "\n")
-        for package in packages:
-            if package["o"] == "nginx":
-                version = package["V"].split("-r", 1)[0]
-                manifest["downloads"].append(
-                    download(
-                        f"https://nginx.org/download/nginx-{version}.tar.gz",
-                        output / f"nginx-{version}.tar.gz",
+        final_packages[name] = packages
+    chains, layers, layer_details = inspect_images(
+        image_archive, expected_images, output / "historical-tool-notices.tar.gz"
+    )
+    manifest["historicalToolSupplements"] = supplement(
+        output / "historical-tool-notices.tar.gz", output, download
+    )
+    manifest["layerInventories"] = {}
+    nginx_versions = set()
+    for name, metadata in manifest["images"].items():
+        latest_database = None
+        metadata["layers"] = chains[metadata["originalId"]]
+        for digest in metadata["layers"]:
+            layer = layer_details[digest]
+            for database in layers[digest]:
+                packages = apk_packages(database)
+                if not packages:
+                    raise ValueError(
+                        "A distributed Alpine database contains no packages"
                     )
+                latest_database = packages
+                for package in packages:
+                    if not all(package.get(key) for key in ("P", "V", "o", "L")):
+                        raise ValueError("Incomplete Alpine package identity")
+                    if package["o"] == "nginx" and "c" not in package:
+                        nginx_versions.add(package["V"].split("-r", 1)[0])
+                    else:
+                        origins[(package["o"], package["c"])] = package
+                (output / f"apk-{digest[7:]}.json").write_text(
+                    json.dumps(packages, indent=2) + "\n"
                 )
-            else:
-                origins[(package["o"], package["c"])] = package
+            manifest["layerInventories"][digest] = {
+                "hasApkDatabase": bool(layers[digest]),
+                "toolPackages": layer["toolPackages"],
+                "toolNotices": layer["toolNotices"],
+            }
+        if latest_database != final_packages[name]:
+            raise ValueError(
+                "Latest archived Alpine database differs from the tested runtime"
+            )
+    for version in sorted(nginx_versions):
+        if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            raise ValueError("Unexpected nginx version")
+        manifest["downloads"].append(
+            download(
+                f"https://nginx.org/download/nginx-{version}.tar.gz",
+                output / f"nginx-{version}.tar.gz",
+            )
+        )
+
+    # These binaries are copied from a separate, signed APK install, and may
+    # not appear in the final image's installed-package database.
+    receipt = run(
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--entrypoint",
+        "cat",
+        api,
+        "/app/licenses/poppler-utils.apk-info",
+    )
+    copied = apk_packages(receipt)
+    if (
+        len(copied) != 1
+        or copied[0].get("P") != "poppler-utils"
+        or copied[0].get("o") != "poppler"
+        or not all(copied[0].get(k) for k in ("V", "L", "c"))
+    ):
+        raise ValueError("Missing signed APK origin for copied PDF utilities")
+    binary_sums = run(
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--entrypoint",
+        "sh",
+        api,
+        "-ec",
+        "sha256sum -c /app/licenses/poppler-utils.SHA256SUMS >/dev/null && cat /app/licenses/poppler-utils.SHA256SUMS",
+    )
+    paths = {
+        line.split("  ", 1)[1]
+        for line in binary_sums.splitlines()
+        if re.fullmatch(r"[a-f0-9]{64}  /usr/bin/[a-z0-9]+", line)
+    }
+    if len(binary_sums.splitlines()) != 3 or paths != {
+        "/usr/bin/pdfinfo",
+        "/usr/bin/pdftotext",
+        "/usr/bin/pdftoppm",
+    }:
+        raise ValueError("Unexpected copied PDF utility set")
+    origins[(copied[0]["o"], copied[0]["c"])] = copied[0]
+    manifest["copiedPdfUtilities"] = {
+        "package": copied[0],
+        "sha256sums": binary_sums.splitlines(),
+    }
 
     recipes = output / "alpine"
     recipes.mkdir()
@@ -291,7 +412,11 @@ def collect(api, web, output):
     for index, url in enumerate(urls):
         print(f"Collecting sharp-libvips source: {url}", flush=True)
         manifest["downloads"].append(
-            download(url, sharp / "sources" / f"{index:02d}-{url.rsplit('/', 1)[-1]}")
+            download_sharp_source(
+                url,
+                sharp / "sources" / f"{index:02d}-{url.rsplit('/', 1)[-1]}",
+                download,
+            )
         )
 
     node_version = run(
@@ -305,12 +430,20 @@ def collect(api, web, output):
         api,
         "--version",
     )
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", node_version):
+        raise ValueError("Unexpected Node source version")
+    node_name = f"node-{node_version}.tar.xz"
+    checksum_file = output / "node-SHASUMS256.txt"
     manifest["downloads"].append(
         download(
-            f"https://nodejs.org/dist/{node_version}/node-{node_version}.tar.xz",
-            output / f"node-{node_version}.tar.xz",
+            f"https://nodejs.org/dist/{node_version}/SHASUMS256.txt", checksum_file
         )
     )
+    receipt = download(
+        f"https://nodejs.org/dist/{node_version}/{node_name}", output / node_name
+    )
+    verify_release_checksum(checksum_file, node_name, receipt["sha256"])
+    manifest["downloads"].append(receipt)
     notices = subprocess.check_output(
         [
             "docker",
@@ -349,11 +482,16 @@ def collect(api, web, output):
             Path(__file__).resolve().parents[1] / "docs/container-distribution.md"
         ).read_bytes()
     )
+    (output / "candidate.json").write_bytes(candidate_receipt.read_bytes())
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     checksums = [
         f"{sha256(p)}  {p.relative_to(output).as_posix()}"
         for p in sorted(output.rglob("*"))
         if p.is_file()
+        and not (
+            p.relative_to(output).parts[0] == "alpine"
+            and p.relative_to(output).parts[2:3] == ("src",)
+        )
     ]
     (output / "SHA256SUMS").write_text("\n".join(checksums) + "\n")
     return manifest
@@ -364,5 +502,17 @@ if __name__ == "__main__":
     parser.add_argument("--api", required=True)
     parser.add_argument("--web", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--image-archive", required=True, type=Path)
+    parser.add_argument("--runtime-archive", required=True, type=Path)
+    parser.add_argument("--candidate-receipt", required=True, type=Path)
+    parser.add_argument("--revision", required=True)
     args = parser.parse_args()
-    collect(args.api, args.web, args.output)
+    collect(
+        args.api,
+        args.web,
+        args.output,
+        args.image_archive,
+        args.runtime_archive,
+        args.candidate_receipt,
+        args.revision,
+    )
