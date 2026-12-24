@@ -41,7 +41,7 @@ docker compose ps
 
 ## 维护发布
 
-Alpine 源文件优先从官方 `distfiles` 镜像取得，仍由 APKBUILD 的原始摘要校验；镜像缺失时按 `abuild` 原有流程访问上游，任何获取或摘要错误均中止。对应源码与许可材料在运行原业务和安全检查的同一台 runner 上，从实际待分发归档及同一组受测镜像收集。公开仓库的普通 CI 只保留 `candidate-distribution-metadata` 和检查计数；不会提供未完成独立再分发审查的对应源码归档或镜像。该回执恒为 `promotionAllowed=false`，不是发布输入，不能据此宣称 CI 镜像已可交付。正式 Release 的对应源附件须覆盖公开镜像的整个可下载期。
+Alpine 源文件优先从官方 `distfiles` 镜像取得，仍由 APKBUILD 的原始摘要校验；镜像缺失时按 `abuild` 原有流程访问上游，任何获取或摘要错误均中止。 sharp-libvips 构建配方中 HarfBuzz 14.5.0 的 GitHub 标签归档与同一官方发布的 `harfbuzz-14.5.0.tar.xz` 是不同的归档字节。此固定版本仅采用已与官方不可变标签树完整验证等价的官方发行归档：核对固定官方 SHA-256、长度、全部 3851 个 Git blob、文件类型、执行位及原许可；清单保留构建配方原 URL、实际官方 URL 与树证明，不伪装为原 tar.gz。其他版本及来源仍按原配方获取。对应源码与许可材料在运行原业务和安全检查的同一台 runner 上，从实际待分发归档及同一组受测镜像收集。公开仓库的普通 CI 只保留 `candidate-distribution-metadata` 和检查计数；不会提供未完成独立再分发审查的对应源码归档或镜像。该回执恒为 `promotionAllowed=false`，不是发布输入，不能据此宣称 CI 镜像已可交付。正式 Release 的对应源附件须覆盖公开镜像的整个可下载期。
 
 构建后的 Docker 保存归档可能还含其他平台描述符或原始构建证明，并不是正式运行归档。CI 只从中选择两个镜像的原始配置和有序层字节，另制运行归档、重新加载，并禁止重新构建或拉取替代镜像，逐栈核对实际运行的 API/Web（含合成提供商）后执行整镜扫描和容器业务回归。转换不会改变运行配置和层内容，但归档、OCI 索引或 Registry manifest 摘要可以不同。运行归档的配置摘要、层顺序、源码提交、构建归档与最终归档的各自摘要记录在 `validated-runtime.json`；对应源码中的 `candidate.json` 与它逐字节相同。该回执不是第三方签名或原始 provenance 文件。
 

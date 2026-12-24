@@ -14,6 +14,7 @@ from pathlib import Path
 from container_layers import inspect_images
 from container_candidate import verify
 from historical_tool_licenses import supplement
+from sharp_source_archive import download_sharp_source
 
 
 def run(*args):
@@ -411,7 +412,11 @@ def collect(
     for index, url in enumerate(urls):
         print(f"Collecting sharp-libvips source: {url}", flush=True)
         manifest["downloads"].append(
-            download(url, sharp / "sources" / f"{index:02d}-{url.rsplit('/', 1)[-1]}")
+            download_sharp_source(
+                url,
+                sharp / "sources" / f"{index:02d}-{url.rsplit('/', 1)[-1]}",
+                download,
+            )
         )
 
     node_version = run(
