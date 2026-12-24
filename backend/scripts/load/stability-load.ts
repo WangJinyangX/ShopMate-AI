@@ -1,8 +1,7 @@
 /** Paced, multi-user transaction soak. Only runs against a verified isolated Compose project. */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { writePrivateReport } from "../private-report-file.mjs";
 import {
   BoundedRequestTimeline,
   analyzeBackupWindows,
@@ -670,8 +669,7 @@ const report = {
   state,
   restartCount,
 };
-mkdirSync(dirname(reportPath), { recursive: true });
-writeFileSync(reportPath, JSON.stringify(report, null, 2));
+writePrivateReport(reportPath, JSON.stringify(report, null, 2));
 console.log(
   JSON.stringify({
     event: "stability_completed",

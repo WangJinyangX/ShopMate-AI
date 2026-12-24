@@ -17,6 +17,8 @@
 
 创建独立项目、端口、空卷和凭据，避开日常 18086 入口及日常卷。依次指定 `-f compose.yaml -f deploy/compose/compose.acceptance.yaml`，合成矩阵再追加 `-f deploy/compose/compose.quality.yaml`。获准的真实模型由下方脚本改用 `deploy/compose/compose.quality-live.yaml`。隔离要求见[既有复跑方法](acceptance/final-acceptance-20261021.md#复跑与交付边界)，历史命令的路径变化见[项目结构](project-structure.md#部署文件如何组合)。下面以合成独立任务集为例，在仓库根目录运行。先为当前进程设置独立的 `ADMIN_PASSWORD`，确认示例端口可用。在另一套新环境中将 `holdout` 改为 `contract` 可运行协议矩阵。
 
+本机 AI 质量、稳定性和故障验收 JSON 报告仍按各脚本的默认路径或操作者明确指定的路径写入；重复运行在同目录独占创建完整新内容后替换旧文件。POSIX 系统使用 `0600` 文件权限，Windows 由所在目录的 ACL 控制访问。若报告路径使用符号链接，必须指向已有普通文件；悬空链接和非普通目标会明确失败。
+
 ```powershell
 $project = 'shopmate-matrix-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
 $env:APP_PORT = '18108'

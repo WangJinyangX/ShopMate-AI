@@ -13,8 +13,8 @@ import {
 import { completeRetrieval, holdoutCases } from "./ai-quality-holdout.mjs";
 import { priceBook, summarizeUsage } from "./ai-eval-cost.mjs";
 import { randomUUID, createHash } from "node:crypto";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
+import { writePrivateReport } from "../private-report-file.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -889,9 +889,8 @@ try {
     !report.fatal &&
     report.cases.length === report.expectedCases?.length &&
     report.cases.every((c) => c.ok);
-  await mkdir(dirname(reportPath), { recursive: true });
-  await writeFile(reportPath, JSON.stringify(report, null, 2));
-  await writeFile(
+  writePrivateReport(reportPath, JSON.stringify(report, null, 2));
+  writePrivateReport(
     reportPath.replace(/\.json$/, "") + ".human-review.json",
     JSON.stringify(
       {
