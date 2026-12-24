@@ -231,23 +231,98 @@ def assert_run(run, number, source, workflow):
     )
 
 
-def assert_checks(checks):
+def assert_checks(checks, revision, *, require_pr_aggregate):
     required = {
-        "CodeQL",
         "Analyze (actions)",
         "Analyze (python)",
         "Analyze (javascript-typescript)",
         "frontend",
     }
+    if require_pr_aggregate:
+        required.add("CodeQL")
+    require(
+        isinstance(checks, list) and all(isinstance(c, dict) for c in checks),
+        "Malformed checks",
+    )
     current = [check for check in checks if check.get("name") in required]
     require(
         len(current) == len(required)
         and {check["name"] for check in current} == required
+        and len({check.get("name") for check in checks}) == len(checks)
         and all(
-            check.get("status") == "completed" and check.get("conclusion") == "success"
-            for check in current
+            check.get("head_sha") == revision
+            and check.get("status") == "completed"
+            and check.get("conclusion") == "success"
+            for check in checks
         ),
-        "Required aggregate checks not successful",
+        "Required exact checks not successful",
+    )
+
+
+def assert_pr_record(pr, source, base, head, *, detail=False):
+    require(
+        isinstance(pr, dict) and positive(pr.get("number")), "Invalid associated PR"
+    )
+    pr_base, pr_head = pr.get("base"), pr.get("head")
+    require(isinstance(pr_base, dict) and isinstance(pr_head, dict), "Missing PR refs")
+    base_repo, head_repo = pr_base.get("repo"), pr_head.get("repo")
+    require(
+        isinstance(base_repo, dict) and isinstance(head_repo, dict),
+        "Missing PR repositories",
+    )
+    require(
+        pr.get("state") == "closed"
+        and isinstance(pr.get("merged_at"), str)
+        and bool(pr["merged_at"])
+        and pr.get("merge_commit_sha") == source
+        and pr_base.get("ref") == "main"
+        and pr_base.get("sha") == base
+        and base_repo.get("full_name") == REPO
+        and pr_head.get("sha") == head
+        and head_repo.get("full_name") == REPO
+        and (not detail or pr.get("merged") is True),
+        "Associated PR is not the exact merged same-repository source",
+    )
+
+
+def source_pr_head(source, source_tree):
+    parents = git("rev-list", "--parents", "-n", "1", source).split()
+    require(
+        len(parents) == 3
+        and parents[0] == source
+        and len(set(parents)) == 3
+        and all(match(REV, item) for item in parents),
+        "Expected source to be an exact two-parent reviewed merge",
+    )
+    _, base, head = parents
+    require(
+        git("rev-parse", f"{head}^{{tree}}") == source_tree,
+        "Reviewed PR tree differs from source",
+    )
+    prs = api(f"commits/{source}/pulls?per_page=100")
+    require(
+        isinstance(prs, list) and len(prs) == 1, "Ambiguous or missing merged source PR"
+    )
+    pr = prs[0]
+    assert_pr_record(pr, source, base, head)
+    detail = api(f"pulls/{pr['number']}")
+    assert_pr_record(detail, source, base, head, detail=True)
+    require(detail["number"] == pr["number"], "Associated PR identity changed")
+    return head
+
+
+def verify_checks(revision, *, require_pr_aggregate):
+    checks = api(f"commits/{revision}/check-runs?per_page=100")
+    require(
+        isinstance(checks, dict) and isinstance(checks.get("check_runs"), list),
+        "Incomplete check query",
+    )
+    require(
+        checks.get("total_count") == len(checks["check_runs"]) <= 100,
+        "Incomplete check query",
+    )
+    assert_checks(
+        checks["check_runs"], revision, require_pr_aggregate=require_pr_aggregate
     )
 
 
@@ -285,9 +360,11 @@ def preflight(data):
     ):
         number = data[key]
         assert_run(api(f"actions/runs/{number}"), number, source, workflow)
-    checks = api(f"commits/{source}/check-runs?per_page=100")
-    require(checks.get("total_count", 101) <= 100, "Incomplete check query")
-    assert_checks(checks.get("check_runs", []))
+    # A main push has its own four checks; the aggregate CodeQL check is
+    # produced for the actual PR head, not the resulting main merge commit.
+    verify_checks(source, require_pr_aggregate=False)
+    pr_head = source_pr_head(source, data["sourceTree"])
+    verify_checks(pr_head, require_pr_aggregate=True)
     assert_release(api(f"releases/tags/{data['version']}"), data)
 
 

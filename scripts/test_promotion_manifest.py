@@ -114,24 +114,114 @@ class ReviewedPromotionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 promotion.assert_run({**run, key: value}, 12, self.sha, run["path"])
 
-    def test_aggregate_codeql_failure_or_missing_check_blocks(self):
-        required = [
-            "CodeQL",
+    def test_main_and_pr_checks_are_bound_to_their_exact_context(self):
+        names = [
             "Analyze (actions)",
             "Analyze (python)",
             "Analyze (javascript-typescript)",
             "frontend",
         ]
         checks = [
-            {"name": name, "status": "completed", "conclusion": "success"}
-            for name in required
+            {
+                "name": name,
+                "head_sha": self.sha,
+                "status": "completed",
+                "conclusion": "success",
+            }
+            for name in names
         ]
-        promotion.assert_checks(checks)
+        promotion.assert_checks(checks, self.sha, require_pr_aggregate=False)
         with self.assertRaises(ValueError):
-            promotion.assert_checks(checks[1:])
-        checks[0]["conclusion"] = "failure"
+            promotion.assert_checks(checks, self.sha, require_pr_aggregate=True)
+        aggregate = {
+            "name": "CodeQL",
+            "head_sha": self.sha,
+            "status": "completed",
+            "conclusion": "success",
+        }
+        full = [*checks, aggregate]
+        promotion.assert_checks(full, self.sha, require_pr_aggregate=True)
+        promotion.assert_checks(full, self.sha, require_pr_aggregate=False)
+        for bad in (
+            checks[1:],
+            [*full, {**aggregate}],
+            [*checks, {**aggregate, "conclusion": "failure"}],
+            [*checks, {**aggregate, "head_sha": "f" * 40}],
+            [*full, {**aggregate, "name": "extra", "conclusion": "failure"}],
+            [*full, {**aggregate, "name": "extra", "status": "in_progress"}],
+        ):
+            with self.assertRaises(ValueError):
+                promotion.assert_checks(bad, self.sha, require_pr_aggregate=False)
         with self.assertRaises(ValueError):
-            promotion.assert_checks(checks)
+            promotion.assert_checks(full, "f" * 40, require_pr_aggregate=True)
+        with patch.object(
+            promotion, "api", return_value={"total_count": 5, "check_runs": checks}
+        ):
+            with self.assertRaises(ValueError):
+                promotion.verify_checks(self.sha, require_pr_aggregate=False)
+
+    def test_source_pr_must_be_unambiguous_same_repo_exact_merged_parent_tree(self):
+        base, head, tree = "d" * 40, "e" * 40, self.manifest["sourceTree"]
+        pr = {
+            "number": 13,
+            "state": "closed",
+            "merged_at": "2026-01-01T00:00:00Z",
+            "merge_commit_sha": self.sha,
+            "base": {"ref": "main", "sha": base, "repo": {"full_name": promotion.REPO}},
+            "head": {
+                "ref": "fix/test",
+                "sha": head,
+                "repo": {"full_name": promotion.REPO},
+            },
+        }
+        detail = {**pr, "merged": True}
+
+        def get_git(*args):
+            if args[0] == "rev-list":
+                return f"{self.sha} {base} {head}"
+            if args == ("rev-parse", f"{head}^{{tree}}"):
+                return tree
+            raise AssertionError("Unexpected git lookup")
+
+        with patch.object(promotion, "git", side_effect=get_git), patch.object(
+            promotion, "api", side_effect=[[pr], detail]
+        ) as request:
+            self.assertEqual(promotion.source_pr_head(self.sha, tree), head)
+            self.assertEqual(
+                [c.args[0] for c in request.call_args_list],
+                [f"commits/{self.sha}/pulls?per_page=100", "pulls/13"],
+            )
+        for records, actual in (
+            ([], detail),
+            ([pr, pr], detail),
+            ([{**pr, "merge_commit_sha": head}], detail),
+            ([{**pr, "state": "open"}], detail),
+            ([{**pr, "merged_at": None}], detail),
+            ([{**pr, "base": {**pr["base"], "ref": "other"}}], detail),
+            ([{**pr, "base": {**pr["base"], "sha": "b" * 40}}], detail),
+            ([{**pr, "head": {**pr["head"], "sha": "f" * 40}}], detail),
+            (
+                [{**pr, "head": {**pr["head"], "repo": {"full_name": "other/repo"}}}],
+                detail,
+            ),
+            ([pr], {**detail, "merged": False}),
+            ([pr], {**detail, "number": 99}),
+        ):
+            with patch.object(promotion, "git", side_effect=get_git), patch.object(
+                promotion, "api", side_effect=[records, actual]
+            ):
+                with self.assertRaises(ValueError):
+                    promotion.source_pr_head(self.sha, tree)
+        for git_values in (
+            [f"{self.sha} {base}"],
+            [f"{self.sha} {base} {head}", "f" * 40],
+        ):
+            with patch.object(promotion, "git", side_effect=git_values), patch.object(
+                promotion, "api"
+            ) as request:
+                with self.assertRaises(ValueError):
+                    promotion.source_pr_head(self.sha, tree)
+                request.assert_not_called()
 
     def test_release_must_be_public_prerelease_with_exact_assets(self):
         assets = [
