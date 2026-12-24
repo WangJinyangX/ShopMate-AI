@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import re
 import tarfile
 import tempfile
 import unittest
@@ -80,6 +81,24 @@ class DistributionMetadataTests(unittest.TestCase):
         self.runtime.write_bytes(b"another image")
         with self.assertRaises(ValueError):
             self.verify()
+
+
+class ValidationWorkflowBoundaryTests(unittest.TestCase):
+    def test_ordinary_ci_is_read_only_and_only_uploads_metadata(self):
+        workflows = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+        validation = (workflows / "validation.yml").read_text(encoding="utf-8")
+        self.assertRegex(validation, r"(?m)^permissions:\n  contents: read$")
+        self.assertNotRegex(validation, r"(?m)^\s*(contents|packages): write$")
+        self.assertEqual(
+            re.findall(r"(?m)^\s+path: (\S+)$", validation),
+            [
+                "scan-counts.json",
+                "acceptance-counts.json",
+                "distribution-metadata.json",
+            ],
+        )
+        self.assertEqual(validation.count("uses: actions/upload-artifact@"), 3)
+        self.assertFalse((workflows / "publish-containers.yml").exists())
 
 
 if __name__ == "__main__":

@@ -125,7 +125,7 @@ ShopMate-AI/
 
 `scripts/production/production-preflight.mjs` 检查独立生产配置、私有文件、镜像与可选运行状态；`scripts/production/production-release.sh` 执行维护发布与受约束恢复；`scripts/production/production-edge-check.mjs` 验证入口真实有效配置，`scripts/production/test-production-edge.mjs` 在隔离内部网络中验证本地证书 TLS 与代理行为。依赖更新版 Caddy 的入口和锁文件在 `deploy/edge/`。使用前阅读[生产指南](production.md)，这些脚本不读取或替换本机日常 `.env`，不生成漏洞豁免。
 
-`scripts/collect-container-sources.py` 从已验收 API/Web 镜像读取真实组件版本，收集容器再分发所需的源文件、构建配方和许可。`.github/workflows/publish-containers.yml` 手动推广成功 CI 的同一镜像到 GHCR，分发和可见性检查见[容器分发](container-distribution.md)。
+`scripts/collect-container-sources.py` 从已验收 API/Web 镜像读取真实组件版本，收集容器再分发所需的源文件、构建配方和许可。普通 CI 仅输出不可推广的候选元数据；正式 GHCR 镜像由维护者在受控环境推广同一实际已审候选，分发和可见性检查见[容器分发](container-distribution.md)。
 
 ## 部署文件如何组合
 
