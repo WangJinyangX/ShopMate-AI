@@ -6,9 +6,9 @@ ShopMate-AI 是中文单商家自营商城。顾客可以按预算和收货地�
 
 默认演示环境使用模拟交易，无需模型密钥即可使用商品搜索、FAQ 和人工客服。生产模式的支付、物流及账号验证需要单独配置并验收。
 
-[快速部署](#快速部署) · [智能导购](#智能导购与-ai-agent) · [测试与质量验证](#测试与质量验证) · [文档导航](docs/README.md) · [v0.3.1 发布说明](docs/releases/release-v0.3.1.md)
+[快速部署](#快速部署) · [智能导购](#智能导购与-ai-agent) · [测试与质量验证](#测试与质量验证) · [文档导航](docs/README.md) · [v0.3.2 发布说明](docs/releases/release-v0.3.2.md)
 
-开发者可从[开发指引](AGENTS.md)和[项目结构](docs/project-structure.md)进入。源码构建仍在仓库根执行，Compose 分别使用 [API](backend/Dockerfile) 和 [Web](frontend/Dockerfile) 的镜像配方。已有部署请先阅读[本次升级与回退说明](docs/releases/release-v0.3.1.md#升级与回退)。
+开发者可从[开发指引](AGENTS.md)和[项目结构](docs/project-structure.md)进入。源码构建仍在仓库根执行，Compose 分别使用 [API](backend/Dockerfile) 和 [Web](frontend/Dockerfile) 的镜像配方。已有部署请先阅读[本次升级与回退说明](docs/releases/release-v0.3.2.md#升级与回退)。
 
 ## 智能导购与 AI Agent
 
@@ -70,14 +70,14 @@ flowchart LR
 
 ### 2. 获取项目与配置
 
-当前正式版本为 [v0.3.1](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)。以下使用该标签的源码与公开镜像部署。
+以下以 v0.3.2 为例；只有在 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases) 确认该版本正式公开后，才使用对应标签和镜像。发布前请使用已发布的 [v0.3.1 说明](https://github.com/WangJinyangX/ShopMate-AI/blob/v0.3.1/README.md)。
 
 ```sh
-git clone --branch v0.3.1 https://github.com/WangJinyangX/ShopMate-AI.git
+git clone --branch v0.3.2 https://github.com/WangJinyangX/ShopMate-AI.git
 cd ShopMate-AI
 ```
 
-使用同一标签的 Compose 配置和镜像。已有环境升级前请保留原配置和业务卷，并按[生产指南](docs/production.md#备份与失败恢复)准备可验证的恢复资料。镜像摘要与对应源码附件见 [v0.3.1 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)。
+使用同一标签的 Compose 配置和镜像。已有环境升级前请保留原配置和业务卷，并按[生产指南](docs/production.md#备份与失败恢复)准备可验证的恢复资料。镜像摘要与对应源码附件以正式 Release 为准。
 
 在项目根目录复制配置模板。Windows PowerShell：
 
@@ -110,8 +110,8 @@ ls -ldn -- ./backups
 **使用公开镜像**。在 `.env` 中取消以下两行的注释。公开拉取无需 GitHub 登录。
 
 ```dotenv
-API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.1
-WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.1
+API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.2
+WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.2
 ```
 
 ```sh
