@@ -5,6 +5,7 @@ import {
   reportResponseFailureCode,
   writePrivateReport,
 } from "../private-report-file.mjs";
+import { validateLoadDiagnostics } from "../private-report-schema.mjs";
 import {
   BoundedRequestTimeline,
   analyzeBackupWindows,
@@ -249,8 +250,17 @@ const action = (
     { args, requestId: crypto.randomUUID() },
     fault,
   ).then((r) => r.result);
-const diagnostics = (timeoutMs = 15000) =>
-  request(admin, "/api/admin/diagnostics", undefined, true, timeoutMs);
+const diagnostics = async (timeoutMs = 15000) => {
+  const snapshot = await request(
+    admin,
+    "/api/admin/diagnostics",
+    undefined,
+    true,
+    timeoutMs,
+  );
+  validateLoadDiagnostics(snapshot);
+  return snapshot;
+};
 async function resourceSample() {
   try {
     const stats = await execute(
@@ -672,7 +682,7 @@ const report = {
   state,
   restartCount,
 };
-writePrivateReport(reportPath, JSON.stringify(report, null, 2));
+writePrivateReport(reportPath, JSON.stringify(report, null, 2), "stability-v1");
 console.log(
   JSON.stringify({
     event: "stability_completed",

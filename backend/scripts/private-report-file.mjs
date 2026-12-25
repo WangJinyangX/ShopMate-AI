@@ -12,10 +12,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { validateReportDocument } from "./private-report-schema.mjs";
 
 function reportDestination(path) {
   const requested = resolve(path);
-  mkdirSync(dirname(requested), { recursive: true });
+  // New directories inherit the operator-selected local destination and use
+  // owner-only POSIX permissions. Existing directories/Windows ACLs are not changed.
+  mkdirSync(dirname(requested), { recursive: true, mode: 0o700 });
   let entry;
   try {
     entry = lstatSync(requested);
@@ -45,7 +48,7 @@ function reportDestination(path) {
 
 const maximumReportBytes = 16 * 1024 * 1024;
 
-function validateReport(path, text) {
+function validateReport(path, text, kind) {
   if (typeof path !== "string" || !path.trim() || path.includes("\0"))
     throw new Error("REPORT_PATH_INVALID");
   if (typeof text !== "string") throw new Error("REPORT_JSON_INVALID");
@@ -61,6 +64,7 @@ function validateReport(path, text) {
   }
   if (value === null || typeof value !== "object" || Array.isArray(value))
     throw new Error("REPORT_JSON_INVALID");
+  validateReportDocument(kind, value);
 }
 
 const knownFailureCodes = new Set([
@@ -82,6 +86,7 @@ const knownFailureCodes = new Set([
   "REPORT_JSON_INVALID",
   "REPORT_TOO_LARGE",
   "REPORT_ENCODING_INVALID",
+  "REPORT_SCHEMA_INVALID",
 ]);
 
 // Preserve fixed local failure categories without copying remote bodies or exception text.
@@ -127,8 +132,8 @@ export function reportResponseFailureCode(code, status) {
   return "HTTP_ERROR";
 }
 
-export function writePrivateReport(path, text) {
-  validateReport(path, text);
+export function writePrivateReport(path, text, kind) {
+  validateReport(path, text, kind);
   const destination = reportDestination(path);
   const temporary = join(
     dirname(destination),

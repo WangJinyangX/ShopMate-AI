@@ -202,4 +202,6 @@ node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load/lo
 node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/acceptance/fault-acceptance.ts
 ```
 
+故障报告与 `stability-load.ts` 的稳定性报告分别按既有 v1 结构契约校验。报告目录和文件名仍由本机操作者选择（含有效的现有文件符号链接），不使用响应数据指定写入位置；未知字段或无效结构不覆盖上一份有效报告，正常计数、阶段结果及必要诊断仍完整保留。POSIX 新建报告目录与文件分别采用 0700、0600；Windows 继承操作者选择的目录 ACL，不自动变更其权限。
+
 保留原始报告和退出状态后，可 `docker compose -p <本次验收项目> -f compose.yaml -f deploy/compose/compose.acceptance.yaml stop` 释放资源。不要把验收项目名替换为日常项目后执行造数或故障命令。

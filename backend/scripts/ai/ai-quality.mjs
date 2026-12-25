@@ -18,6 +18,11 @@ import {
   reportFailureCategory,
   writePrivateReport,
 } from "../private-report-file.mjs";
+import {
+  reportRunFailureCode,
+  validateQualityBudget,
+  validateQualityCase,
+} from "../private-report-schema.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -201,6 +206,7 @@ async function budgetStatus() {
   });
   assert(response.ok, "PROXY_STATUS_FAILED");
   const ledger = await response.json();
+  validateQualityBudget(ledger);
   assert(
     ledger.maxRequests <= 100 && ledger.maxDurationMs <= 1_200_000,
     "ACCEPTANCE_BUDGET_TOO_LARGE",
@@ -814,21 +820,23 @@ try {
       }
       const result = evaluateQualityCase(item, observation),
         afterBudget = await budgetStatus();
-      report.cases.push({
+      const reportCase = {
         ...result,
         question,
         expected: item.expected,
         elapsedMs: Date.now() - started,
         runId: detail.run.id,
         runStatus: detail.run.status,
-        runError: detail.run.error,
+        runError: reportRunFailureCode(detail.run.error),
         degraded: detail.run.degraded,
         answer: detail.answer,
         trace: traces,
         providerRequests: afterBudget
           ? afterBudget.requests.slice(beforeBudget.requests.length)
           : null,
-      });
+      };
+      validateQualityCase(reportCase);
+      report.cases.push(reportCase);
       console.log(
         JSON.stringify({
           case: item.id,
@@ -895,7 +903,7 @@ try {
     !report.fatal &&
     report.cases.length === report.expectedCases?.length &&
     report.cases.every((c) => c.ok);
-  writePrivateReport(reportPath, JSON.stringify(report, null, 2));
+  writePrivateReport(reportPath, JSON.stringify(report, null, 2), "quality-v2");
   writePrivateReport(
     reportPath.replace(/\.json$/, "") + ".human-review.json",
     JSON.stringify(
@@ -924,6 +932,7 @@ try {
       null,
       2,
     ),
+    "human-review-v1",
   );
   console.log(
     JSON.stringify({
