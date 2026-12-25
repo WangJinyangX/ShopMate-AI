@@ -4,7 +4,7 @@ API 和 Web 镜像适用于 Linux/amd64，分别发布到 `ghcr.io/wangjinyangx/
 
 ## 获取和启动
 
-以下以 `v0.3.2` 为例。[对应 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.2) 的对应源码与两项镜像已通过匿名获取验证；请确认 Release 已转为正式发布再用于日常部署，否则使用 [v0.3.1 说明](https://github.com/WangJinyangX/ShopMate-AI/blob/v0.3.1/docs/container-distribution.md)。按 [README](../README.md#快速部署) 获取源码，从标签中的 `.env.example` 初始化 `.env`，设置管理员密码和所需的数据路径。在 `.env` 中按下方示例设置镜像变量。公开镜像无需安装 Node.js/npm、本机构建或 GitHub 登录。
+当前正式版本为 [v0.3.2 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.2)，对应源码与两项镜像已经通过匿名获取验证。按 [README](../README.md#快速部署) 获取同标签源码，从标签中的 `.env.example` 初始化 `.env`，设置管理员密码和所需的数据路径。在 `.env` 中按下方示例设置镜像变量。公开镜像无需安装 Node.js/npm、本机构建或 GitHub 登录。
 
 ```dotenv
 API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.2

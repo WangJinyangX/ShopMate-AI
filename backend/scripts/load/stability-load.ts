@@ -1,7 +1,10 @@
 /** Paced, multi-user transaction soak. Only runs against a verified isolated Compose project. */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { writePrivateReport } from "../private-report-file.mjs";
+import {
+  reportResponseFailureCode,
+  writePrivateReport,
+} from "../private-report-file.mjs";
 import {
   BoundedRequestTimeline,
   analyzeBackupWindows,
@@ -171,7 +174,7 @@ async function request(
         if (errors.length < 20)
           errors.push({
             status,
-            code: String(value.code ?? "HTTP_ERROR"),
+            code: reportResponseFailureCode(value?.code, status),
             route: path.split("?")[0]!,
           });
       }

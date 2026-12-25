@@ -1,6 +1,8 @@
 # ShopMate-AI
 
-ShopMate-AI 是中文单商家自营商城。顾客可以按预算和收货地区选购商品，一次付款后分包收货。运营人员在同一后台管理商品、仓库、订单、售后和客服。
+ShopMate-AI 是面向中文场景的单商家多仓自营商城。顾客从商品搜索、AI 导购、下单付款到分包收货与退款售后，运营人员在同一后台管理商品、仓库库存、履约与客服。AI 根据实际在售规格、价格、库存和已发布政策给出建议；加购及交易类操作须由顾客核对确认，服务端重新验证权限与业务状态。
+
+当前正式版 **v0.3.2**：[Release 与对应源材料](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.2) · [API 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-api) · [Web 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-web)。已实际验证 Linux/amd64 镜像匿名拉取、隔离模拟交易与日常升级；真实外部交易和人工质量评分仍须另验。
 
 ![ShopMate-AI 智能导购与商品分类](docs/screenshots/v030-storefront.jpg)
 
@@ -70,7 +72,7 @@ flowchart LR
 
 ### 2. 获取项目与配置
 
-以下以 v0.3.2 为例。[v0.3.2 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.2) 已公开对应源码及两项镜像；请以 Release 的正式／预发布状态为部署依据，正式发布前继续使用 [v0.3.1 说明](https://github.com/WangJinyangX/ShopMate-AI/blob/v0.3.1/README.md)。
+当前正式版本为 [v0.3.2 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.2)，对应源码、容器对应源码和两项 Linux/amd64 镜像已公开并完成匿名获取验证。首次体验从下列同标签源码与公开镜像入口开始。
 
 ```sh
 git clone --branch v0.3.2 https://github.com/WangJinyangX/ShopMate-AI.git
@@ -149,20 +151,7 @@ docker compose ps
 
 ## 测试与质量验证
 
-[v0.3.2 交付验收](docs/releases/release-v0.3.2.md#实际交付验收)：源主线 175 项浏览器测试通过（1 项原有跳过，无失败或偶发）及 58 项合成 AI 检查；两个公开镜像实际匿名拉取，新装模拟业务 7/7，旧库 82 表完整性核验并完成本地正常升级及两轮直接启动。先前同等运行内容的 19 项真实模型任务自动断言已通过，本版本未重复付费调用，人工质量评分仍待完成。真实外部交易不包含在本次验收内。
-
-[v0.3.1 正式发布验收](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)与[主线验证](https://github.com/WangJinyangX/ShopMate-AI/actions/runs/51076832960)：合成协议契约 40/40、独立任务 18/18。最终制品真实模型任务首轮 17/18、实时事实 3/4，各有一次上游请求失败；同制品定向复测分别 5/5、1/1。12 个固定检索探针目标均进入选用结果。公开镜像隔离新装浏览器模拟交易 7/7，旧库 82 表完整性核验及日常启动复核通过。定向复测不覆盖全部任务，不代表真实支付、退款、通知或物流已验收。
-
-以下历史基线来自 [v0.3.0 发布验收](docs/releases/release-v0.3.0.md#评测与验收)，使用合成商品、政策和订单。下表区分模拟模型回归和最终镜像上的真实模型调用。
-
-| 验证项目                                                                            | 首轮                           | 复测  |
-| ----------------------------------------------------------------------------------- | ------------------------------ | ----- |
-| [CI 合成回归](https://github.com/WangJinyangX/ShopMate-AI/actions/runs/49067641698) | 协议契约 40/40，独立任务 18/18 | —     |
-| 真实模型任务通过数                                                                  | 16/18                          | 18/18 |
-| 独立政策查询在前六名命中（Hit@6）                                                   | 12/12                          | 12/12 |
-| 独立政策查询发生降级                                                                | 0/12                           | 3/12  |
-
-首轮有两项任务因上游请求失败未通过。复测时，两条独立政策查询改用关键词检索，一条保留融合排序。命中只表示目标片段进入前六名。本次未做独立人工评分，结果不足以证明 GPT 重排提升了排序质量。复跑方法见 [AI 质量验证](docs/ai-quality.md)和[开发指南](docs/development.md#验证命令)。
+[v0.3.2 正式交付验收](docs/releases/release-v0.3.2.md#实际交付验收)覆盖公开镜像匿名拉取、独立新装模拟业务、旧库完整性与日常两轮正常启动。AI 基于合成数据运行真实模型的自动断言与发布后独立 AI 质量评分分别见[质量复核](docs/ai-quality.md#v032-发布后独立-ai-质量复核)；后者不是人工评分。历史回归和实际限制见[文档导航](docs/README.md#验收报告与证据)，真实外部交易须另行验收。
 
 ## 生产版与外部接入
 

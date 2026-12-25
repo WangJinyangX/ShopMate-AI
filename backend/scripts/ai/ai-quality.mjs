@@ -14,7 +14,10 @@ import { completeRetrieval, holdoutCases } from "./ai-quality-holdout.mjs";
 import { priceBook, summarizeUsage } from "./ai-eval-cost.mjs";
 import { randomUUID, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { writePrivateReport } from "../private-report-file.mjs";
+import {
+  reportFailureCategory,
+  writePrivateReport,
+} from "../private-report-file.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -231,8 +234,7 @@ async function call(path, body, jar = cookies, allowError = false) {
     jar.set(pair.slice(0, at), pair.slice(at + 1));
   }
   const data = await response.json();
-  if (!response.ok && !allowError)
-    throw Error(`${path}:${response.status}:${data.code ?? "HTTP_FAILED"}`);
+  if (!response.ok && !allowError) throw Error(`HTTP_${response.status}`);
   return allowError ? { status: response.status, data } : data;
 }
 const action = async (
@@ -843,7 +845,7 @@ try {
         question: item.question,
         expected: item.expected,
         ok: false,
-        error: error.message,
+        error: reportFailureCategory(error),
         checks: [],
         elapsedMs: Date.now() - started,
         providerRequests: afterBudget
@@ -851,12 +853,16 @@ try {
           : null,
       });
       console.log(
-        JSON.stringify({ case: item.id, ok: false, error: error.message }),
+        JSON.stringify({
+          case: item.id,
+          ok: false,
+          error: reportFailureCategory(error),
+        }),
       );
     }
   }
 } catch (error) {
-  report.fatal = error.message;
+  report.fatal = reportFailureCategory(error);
 } finally {
   report.finishedAt = new Date().toISOString();
   report.notRun = report.expectedCases.filter(

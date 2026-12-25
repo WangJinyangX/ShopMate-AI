@@ -8,7 +8,10 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { writePrivateReport } from "../private-report-file.mjs";
+import {
+  reportFailureCategory,
+  writePrivateReport,
+} from "../private-report-file.mjs";
 import { request as httpRequest } from "node:http";
 import type {
   Address,
@@ -108,10 +111,7 @@ class Client {
   async json<T = any>(path: string, body?: unknown): Promise<T> {
     const response = await this.response(path, body);
     const value = await response.json();
-    assert(
-      response.ok,
-      `${path}: HTTP ${response.status}: ${JSON.stringify(value)}`,
-    );
+    if (!response.ok) throw new Error(`HTTP_${response.status}`);
     return value as T;
   }
   async action<T = void>(
@@ -155,7 +155,7 @@ async function healthy() {
     }
     await pause(500);
   }
-  throw new Error("Fault API did not recover within 60 seconds");
+  throw new Error("FAULT_API_RECOVERY_TIMEOUT");
 }
 function holder(code: string, marker: string) {
   const child = spawn(
@@ -173,9 +173,8 @@ function holder(code: string, marker: string) {
       output += String(chunk);
     });
     child.once("error", reject);
-    child.once("exit", (code) => {
-      if (!output.includes(marker))
-        reject(new Error(`Fault holder exited ${code}: ${output}`));
+    child.once("exit", () => {
+      if (!output.includes(marker)) reject(new Error("FAULT_HOLDER_EXITED"));
     });
   });
   const closed = new Promise<number | null>((resolve) =>
@@ -204,9 +203,7 @@ async function discardCommittedResponse(
       (response) => {
         if (response.statusCode !== 200) {
           response.resume();
-          reject(
-            new Error(`Lost response action failed: ${response.statusCode}`),
-          );
+          reject(new Error("FAULT_LOST_RESPONSE_FAILED"));
           return;
         }
         response.destroy();
@@ -527,11 +524,12 @@ try {
         startedAt,
         completedAt: new Date().toISOString(),
         stages,
-        error: error instanceof Error ? error.message : String(error),
+        error: reportFailureCategory(error),
       },
       null,
       2,
     ),
   );
-  throw error;
+  console.error(reportFailureCategory(error));
+  process.exitCode = 1;
 }
