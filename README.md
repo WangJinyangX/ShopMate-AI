@@ -70,7 +70,7 @@ flowchart LR
 
 ### 2. 获取项目与配置
 
-以下以 v0.3.2 为例；只有在 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases) 确认该版本正式公开后，才使用对应标签和镜像。发布前请使用已发布的 [v0.3.1 说明](https://github.com/WangJinyangX/ShopMate-AI/blob/v0.3.1/README.md)。
+以下以 v0.3.2 为例。[v0.3.2 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.2) 已公开对应源码及两项镜像；请以 Release 的正式／预发布状态为部署依据，正式发布前继续使用 [v0.3.1 说明](https://github.com/WangJinyangX/ShopMate-AI/blob/v0.3.1/README.md)。
 
 ```sh
 git clone --branch v0.3.2 https://github.com/WangJinyangX/ShopMate-AI.git
@@ -145,9 +145,11 @@ docker compose ps
 
 - **启动失败。** 使用 `docker compose logs --tail 100 api web` 查看日志。镜像和配置排查见[开发与运维](docs/development.md)。
 - **端口 18086 已占用。** 按[端口配置](docs/development.md#切换端口)同时修改 `APP_PORT` 和 `APP_ORIGINS`，访问时使用新端口。
-- **停止或再次启动。** 使用 `docker compose stop` 停止服务，使用 `docker compose up -d --no-build --wait` 再次启动。业务数据在 Docker 卷中，`docker compose down -v` 会删除该卷。版本升级和镜像摘要见[容器分发说明](docs/container-distribution.md)。
+- **停止或再次启动。** 使用 `docker compose stop` 停止服务；已有容器可使用 `docker compose start --wait` 直接启动。首次安装或切换镜像版本时使用 `docker compose up -d --no-build --wait`。业务数据在 Docker 卷中，`docker compose down -v` 会删除该卷。版本升级和镜像摘要见[容器分发说明](docs/container-distribution.md)。
 
 ## 测试与质量验证
+
+[v0.3.2 交付验收](docs/releases/release-v0.3.2.md#实际交付验收)：源主线 175 项浏览器测试通过（1 项原有跳过，无失败或偶发）及 58 项合成 AI 检查；两个公开镜像实际匿名拉取，新装模拟业务 7/7，旧库 82 表完整性核验并完成本地正常升级及两轮直接启动。先前同等运行内容的 19 项真实模型任务自动断言已通过，本版本未重复付费调用，人工质量评分仍待完成。真实外部交易不包含在本次验收内。
 
 [v0.3.1 正式发布验收](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.1)与[主线验证](https://github.com/WangJinyangX/ShopMate-AI/actions/runs/51076832960)：合成协议契约 40/40、独立任务 18/18。最终制品真实模型任务首轮 17/18、实时事实 3/4，各有一次上游请求失败；同制品定向复测分别 5/5、1/1。12 个固定检索探针目标均进入选用结果。公开镜像隔离新装浏览器模拟交易 7/7，旧库 82 表完整性核验及日常启动复核通过。定向复测不覆盖全部任务，不代表真实支付、退款、通知或物流已验收。
 
