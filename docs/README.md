@@ -6,7 +6,7 @@
 
 预构建 API/Web 镜像、许可源码材料和升级入口见[容器分发说明](container-distribution.md)。
 
-[v0.3.2 补丁与升级说明](releases/release-v0.3.2.md)记录依赖维护及交付要求；[v0.3.1 变更与升级说明](releases/release-v0.3.1.md)保留历史导购、交易恢复、共享规则与构建入口的调整。正式可用版本以 GitHub Releases 为准。
+[v0.3.2 补丁、升级与实测验收](releases/release-v0.3.2.md)记录依赖维护、公开制品验证及本地升级结果；[v0.3.1 变更与升级说明](releases/release-v0.3.1.md)保留历史导购、交易恢复、共享规则与构建入口的调整。正式可用版本以 GitHub Releases 为准。
 
 近期版本包括 [v0.3.0 智能导购与多仓履约](releases/release-v0.3.0.md)、[v0.2.3 Agent 评测与用量](releases/release-v0.2.3.md)、[v0.2.2 优惠券权限与 AI 用量](releases/release-v0.2.2.md)、[v0.2.1 安全更新](releases/release-v0.2.1.md)和 [v0.2.0 多仓履约](releases/release-v0.2.0.md)。更早的功能与维护记录见 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases)。
 
