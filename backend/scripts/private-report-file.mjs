@@ -43,7 +43,92 @@ function reportDestination(path) {
   return join(realpathSync(dirname(requested)), basename(requested));
 }
 
+const maximumReportBytes = 16 * 1024 * 1024;
+
+function validateReport(path, text) {
+  if (typeof path !== "string" || !path.trim() || path.includes("\0"))
+    throw new Error("REPORT_PATH_INVALID");
+  if (typeof text !== "string") throw new Error("REPORT_JSON_INVALID");
+  if (Buffer.byteLength(text, "utf8") > maximumReportBytes)
+    throw new Error("REPORT_TOO_LARGE");
+  if (Buffer.from(text, "utf8").toString("utf8") !== text)
+    throw new Error("REPORT_ENCODING_INVALID");
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error("REPORT_JSON_INVALID");
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new Error("REPORT_JSON_INVALID");
+}
+
+const knownFailureCodes = new Set([
+  "PROXY_STATUS_FAILED",
+  "ACCEPTANCE_BUDGET_TOO_LARGE",
+  "ACCEPTANCE_TIME_EXHAUSTED",
+  "ACCEPTANCE_BUDGET_EXHAUSTED",
+  "QUALITY_RUN_TIMEOUT",
+  "EXISTING_QUALITY_DOCUMENT_CHANGED",
+  "DOCUMENT_INDEX_OR_EXTRACTION_FAILED",
+  "RAG_PROBES_INCOMPLETE",
+  "EXPECTED_TWO_FULFILLMENT_ALLOCATIONS",
+  "AFTER_SALE_CLARIFICATION_INCORRECT",
+  "FOLLOWUP_PRECONDITION_FAILED",
+  "FAULT_API_RECOVERY_TIMEOUT",
+  "FAULT_HOLDER_EXITED",
+  "FAULT_LOST_RESPONSE_FAILED",
+  "REPORT_PATH_INVALID",
+  "REPORT_JSON_INVALID",
+  "REPORT_TOO_LARGE",
+  "REPORT_ENCODING_INVALID",
+]);
+
+// Preserve fixed local failure categories without copying remote bodies or exception text.
+export function reportFailureCategory(error) {
+  if (!(error instanceof Error)) return "REPORT_OPERATION_FAILED";
+  if (knownFailureCodes.has(error.message)) return error.message;
+  if (/^HTTP_[45][0-9]{2}$/.test(error.message)) return error.message;
+  if (error.name === "TimeoutError") return "REQUEST_TIMEOUT";
+  if (error.name === "AbortError") return "REQUEST_ABORTED";
+  if (error.name === "AssertionError") return "ASSERTION_FAILED";
+  return "REPORT_OPERATION_FAILED";
+}
+
+const knownResponseCodes = new Set([
+  "HTTP_ERROR",
+  "INVALID_JSON_RESPONSE",
+  "INVALID_INPUT",
+  "UNSUPPORTED_CONTENT_ENCODING",
+  "DATABASE_BUSY",
+  "INTERNAL_ERROR",
+  "IDEMPOTENCY_CONFLICT",
+  "REQUEST_ID_REQUIRED",
+  "VERSION_REQUIRED",
+  "LEGACY_STATE_DISABLED",
+  "AI_PROVIDER_BUDGET_CONTEXT_REQUIRED",
+  "AI_PROVIDER_BUDGET_EXHAUSTED",
+  "AI_PROVIDER_BUDGET_UNAVAILABLE",
+  "AI_USER_BUDGET_EXHAUSTED",
+  "PROVIDER_CANCELLED",
+]);
+
+// A response code is diagnostic metadata, not arbitrary response content.
+export function reportResponseFailureCode(code, status) {
+  if (typeof code !== "string") return "HTTP_ERROR";
+  if (knownResponseCodes.has(code)) return code;
+  if (
+    Number.isInteger(status) &&
+    status >= 400 &&
+    status <= 599 &&
+    code === `HTTP_${status}`
+  )
+    return code;
+  return "HTTP_ERROR";
+}
+
 export function writePrivateReport(path, text) {
+  validateReport(path, text);
   const destination = reportDestination(path);
   const temporary = join(
     dirname(destination),

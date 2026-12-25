@@ -12,7 +12,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writePrivateReport } from "../scripts/private-report-file.mjs";
+import {
+  reportFailureCategory,
+  reportResponseFailureCode,
+  writePrivateReport,
+} from "../scripts/private-report-file.mjs";
 
 const faults = vi.hoisted(() => ({ failRename: false, failWrite: false }));
 vi.mock("node:fs", async (importOriginal) => {
@@ -34,6 +38,8 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 const roots: string[] = [];
+const oldReport = JSON.stringify({ state: "old complete" });
+const newReport = JSON.stringify({ state: "new complete" });
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "shopmate-test-private-report-"));
   roots.push(root);
@@ -46,6 +52,79 @@ afterEach(() => {
 });
 
 describe("private local acceptance report output", () => {
+  it("rejects incomplete or non-object JSON before creating directories", () => {
+    const root = fixture();
+    const nested = join(root, "not-created", "report.json");
+    for (const text of ["", "{", "null", "[]", "0", '"text"']) {
+      expect(() => writePrivateReport(nested, text)).toThrow(
+        "REPORT_JSON_INVALID",
+      );
+    }
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it("rejects invalid path, oversized reports and invalid UTF-8 roundtrips", () => {
+    const root = fixture();
+    const nested = join(root, "not-created", "report.json");
+    expect(() => writePrivateReport(" ", newReport)).toThrow(
+      "REPORT_PATH_INVALID",
+    );
+    expect(() => writePrivateReport(nested + "\0", newReport)).toThrow(
+      "REPORT_PATH_INVALID",
+    );
+    expect(() =>
+      writePrivateReport(
+        nested,
+        JSON.stringify({ text: "x".repeat(16 * 1024 * 1024) }),
+      ),
+    ).toThrow("REPORT_TOO_LARGE");
+    expect(() => writePrivateReport(nested, '{"text":"\ud800"}')).toThrow(
+      "REPORT_ENCODING_INVALID",
+    );
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it("keeps existing bytes on invalid new reports and preserves escaped JSON text", () => {
+    const root = fixture();
+    const file = join(root, "report.json");
+    writePrivateReport(file, oldReport);
+    expect(() => writePrivateReport(file, "{")).toThrow("REPORT_JSON_INVALID");
+    expect(readFileSync(file, "utf8")).toBe(oldReport);
+    const text = JSON.stringify({ text: "\ud800" });
+    writePrivateReport(file, text);
+    expect(readFileSync(file, "utf8")).toBe(text);
+  });
+
+  it("only reports a fixed failure category without arbitrary exception text", () => {
+    expect(reportFailureCategory(new Error("HTTP_503"))).toBe("HTTP_503");
+    expect(reportFailureCategory(new Error("QUALITY_RUN_TIMEOUT"))).toBe(
+      "QUALITY_RUN_TIMEOUT",
+    );
+    expect(reportFailureCategory(new Error("unexpected local detail"))).toBe(
+      "REPORT_OPERATION_FAILED",
+    );
+    expect(reportFailureCategory("unexpected detail")).toBe(
+      "REPORT_OPERATION_FAILED",
+    );
+    const timedOut = new Error("unrecorded detail");
+    timedOut.name = "TimeoutError";
+    expect(reportFailureCategory(timedOut)).toBe("REQUEST_TIMEOUT");
+  });
+
+  it("retains only fixed structured response codes or the actual HTTP status", () => {
+    expect(reportResponseFailureCode("DATABASE_BUSY", 503)).toBe("DATABASE_BUSY");
+    expect(reportResponseFailureCode("INVALID_JSON_RESPONSE", 502)).toBe(
+      "INVALID_JSON_RESPONSE",
+    );
+    expect(reportResponseFailureCode("HTTP_403", 403)).toBe("HTTP_403");
+    expect(reportResponseFailureCode("HTTP_403", 500)).toBe("HTTP_ERROR");
+    expect(reportResponseFailureCode("unexpected detail", 500)).toBe("HTTP_ERROR");
+    expect(reportResponseFailureCode({ detail: "ignored" }, 500)).toBe(
+      "HTTP_ERROR",
+    );
+    expect(reportResponseFailureCode(undefined, 400)).toBe("HTTP_ERROR");
+  });
+
   it("creates a chosen nested path with unchanged UTF-8 JSON bytes and private POSIX permissions", () => {
     const root = fixture();
     const file = join(root, "operator-selected", "custom-name.json");
@@ -66,9 +145,9 @@ describe("private local acceptance report output", () => {
   it("atomically replaces a repeated report and tightens old POSIX permissions", () => {
     const root = fixture();
     const file = join(root, "report.json");
-    writeFileSync(file, "old complete", { mode: 0o644 });
-    writePrivateReport(file, "new complete");
-    expect(readFileSync(file, "utf8")).toBe("new complete");
+    writeFileSync(file, oldReport, { mode: 0o644 });
+    writePrivateReport(file, newReport);
+    expect(readFileSync(file, "utf8")).toBe(newReport);
     expect(readdirSync(root)).toEqual(["report.json"]);
     if (process.platform !== "win32")
       expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -77,13 +156,13 @@ describe("private local acceptance report output", () => {
   it("preserves the old report and cleans only its own temp on replacement failure", () => {
     const root = fixture();
     const file = join(root, "report.json");
-    writeFileSync(file, "old complete");
+    writeFileSync(file, oldReport);
     writeFileSync(join(root, "keep.partial"), "unrelated");
     faults.failRename = true;
-    expect(() => writePrivateReport(file, "new complete")).toThrow(
+    expect(() => writePrivateReport(file, newReport)).toThrow(
       "synthetic report rename failure",
     );
-    expect(readFileSync(file, "utf8")).toBe("old complete");
+    expect(readFileSync(file, "utf8")).toBe(oldReport);
     expect(readFileSync(join(root, "keep.partial"), "utf8")).toBe("unrelated");
     expect(readdirSync(root).sort()).toEqual(["keep.partial", "report.json"]);
   });
@@ -91,12 +170,12 @@ describe("private local acceptance report output", () => {
   it("keeps the existing report intact if writing the new content fails", () => {
     const root = fixture();
     const file = join(root, "report.json");
-    writeFileSync(file, "old complete");
+    writeFileSync(file, oldReport);
     faults.failWrite = true;
-    expect(() => writePrivateReport(file, "new complete")).toThrow(
+    expect(() => writePrivateReport(file, newReport)).toThrow(
       "synthetic report write failure",
     );
-    expect(readFileSync(file, "utf8")).toBe("old complete");
+    expect(readFileSync(file, "utf8")).toBe(oldReport);
     expect(readdirSync(root)).toEqual(["report.json"]);
   });
 
@@ -105,7 +184,7 @@ describe("private local acceptance report output", () => {
     const target = join(root, "existing-directory");
     mkdirSync(target);
     writeFileSync(join(target, "keep.txt"), "unchanged");
-    expect(() => writePrivateReport(target, "report")).toThrow(
+    expect(() => writePrivateReport(target, newReport)).toThrow(
       "Report path must be a regular file",
     );
     expect(readFileSync(join(target, "keep.txt"), "utf8")).toBe("unchanged");
@@ -116,7 +195,7 @@ describe("private local acceptance report output", () => {
     const root = fixture();
     const target = join(root, "actual.json");
     const link = join(root, "selected.json");
-    writeFileSync(target, "old complete");
+    writeFileSync(target, oldReport);
     try {
       symlinkSync(target, link, "file");
     } catch (error) {
@@ -131,9 +210,9 @@ describe("private local acceptance report output", () => {
       }
       throw error;
     }
-    writePrivateReport(link, "new complete");
+    writePrivateReport(link, newReport);
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
-    expect(readFileSync(target, "utf8")).toBe("new complete");
+    expect(readFileSync(target, "utf8")).toBe(newReport);
     expect(readdirSync(root).sort()).toEqual(["actual.json", "selected.json"]);
   });
 
@@ -154,7 +233,7 @@ describe("private local acceptance report output", () => {
       }
       throw error;
     }
-    expect(() => writePrivateReport(link, "report")).toThrow(
+    expect(() => writePrivateReport(link, newReport)).toThrow(
       "Report symlink must resolve to an existing regular file",
     );
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
