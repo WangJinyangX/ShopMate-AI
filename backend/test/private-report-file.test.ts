@@ -15,7 +15,7 @@ import { join } from "node:path";
 import {
   reportFailureCategory,
   reportResponseFailureCode,
-  writePrivateReport,
+  writePrivateReport as writeTypedReport,
 } from "../scripts/private-report-file.mjs";
 
 const faults = vi.hoisted(() => ({ failRename: false, failWrite: false }));
@@ -38,8 +38,34 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 const roots: string[] = [];
-const oldReport = JSON.stringify({ state: "old complete" });
-const newReport = JSON.stringify({ state: "new complete" });
+function reviewReport(question: string, answer: string) {
+  return {
+    status: "pending_human_review",
+    sourceReport: "synthetic-quality.json",
+    providerKind: "synthetic",
+    suite: "contract",
+    rubric: {
+      factuality: "facts",
+      relevance: "relevance",
+      actionability: "actionability",
+    },
+    cases: [
+      {
+        id: "synthetic-1",
+        question,
+        answer,
+        automatedResult: true,
+        scores: { factuality: null, relevance: null, actionability: null },
+        reviewer: null,
+        notes: "",
+      },
+    ],
+  };
+}
+const oldReport = JSON.stringify(reviewReport("Question", "old complete"));
+const newReport = JSON.stringify(reviewReport("Question", "new complete"));
+const writePrivateReport = (path: string, text: string) =>
+  writeTypedReport(path, text, "human-review-v1");
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "shopmate-test-private-report-"));
   roots.push(root);
@@ -90,7 +116,7 @@ describe("private local acceptance report output", () => {
     writePrivateReport(file, oldReport);
     expect(() => writePrivateReport(file, "{")).toThrow("REPORT_JSON_INVALID");
     expect(readFileSync(file, "utf8")).toBe(oldReport);
-    const text = JSON.stringify({ text: "\ud800" });
+    const text = JSON.stringify(reviewReport("Question", "\ud800"));
     writePrivateReport(file, text);
     expect(readFileSync(file, "utf8")).toBe(text);
   });
@@ -132,18 +158,18 @@ describe("private local acceptance report output", () => {
   it("creates a chosen nested path with unchanged UTF-8 JSON bytes and private POSIX permissions", () => {
     const root = fixture();
     const file = join(root, "operator-selected", "custom-name.json");
-    const text = JSON.stringify(
-      { question: "测试", answer: "答复", n: 3 },
-      null,
-      2,
-    );
+    const text = JSON.stringify(reviewReport("测试", "答复"), null, 2);
     writePrivateReport(file, text);
     expect(readFileSync(file)).toEqual(Buffer.from(text));
     expect(readdirSync(join(root, "operator-selected"))).toEqual([
       "custom-name.json",
     ]);
-    if (process.platform !== "win32")
+    if (process.platform !== "win32") {
       expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(statSync(join(root, "operator-selected")).mode & 0o777).toBe(
+        0o700,
+      );
+    }
   });
 
   it("atomically replaces a repeated report and tightens old POSIX permissions", () => {

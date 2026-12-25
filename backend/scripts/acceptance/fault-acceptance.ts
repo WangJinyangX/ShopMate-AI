@@ -512,6 +512,7 @@ try {
       null,
       2,
     ),
+    "fault-v1",
   );
   console.log(`fault acceptance passed: ${reportPath}`);
 } catch (error) {
@@ -529,6 +530,7 @@ try {
       null,
       2,
     ),
+    "fault-v1",
   );
   console.error(reportFailureCategory(error));
   process.exitCode = 1;
