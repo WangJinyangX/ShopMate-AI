@@ -112,13 +112,17 @@ describe("private local acceptance report output", () => {
   });
 
   it("retains only fixed structured response codes or the actual HTTP status", () => {
-    expect(reportResponseFailureCode("DATABASE_BUSY", 503)).toBe("DATABASE_BUSY");
+    expect(reportResponseFailureCode("DATABASE_BUSY", 503)).toBe(
+      "DATABASE_BUSY",
+    );
     expect(reportResponseFailureCode("INVALID_JSON_RESPONSE", 502)).toBe(
       "INVALID_JSON_RESPONSE",
     );
     expect(reportResponseFailureCode("HTTP_403", 403)).toBe("HTTP_403");
     expect(reportResponseFailureCode("HTTP_403", 500)).toBe("HTTP_ERROR");
-    expect(reportResponseFailureCode("unexpected detail", 500)).toBe("HTTP_ERROR");
+    expect(reportResponseFailureCode("unexpected detail", 500)).toBe(
+      "HTTP_ERROR",
+    );
     expect(reportResponseFailureCode({ detail: "ignored" }, 500)).toBe(
       "HTTP_ERROR",
     );

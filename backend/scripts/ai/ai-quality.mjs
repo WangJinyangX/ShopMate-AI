@@ -234,8 +234,7 @@ async function call(path, body, jar = cookies, allowError = false) {
     jar.set(pair.slice(0, at), pair.slice(at + 1));
   }
   const data = await response.json();
-  if (!response.ok && !allowError)
-    throw Error(`HTTP_${response.status}`);
+  if (!response.ok && !allowError) throw Error(`HTTP_${response.status}`);
   return allowError ? { status: response.status, data } : data;
 }
 const action = async (

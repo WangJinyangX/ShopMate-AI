@@ -174,8 +174,7 @@ function holder(code: string, marker: string) {
     });
     child.once("error", reject);
     child.once("exit", () => {
-      if (!output.includes(marker))
-        reject(new Error("FAULT_HOLDER_EXITED"));
+      if (!output.includes(marker)) reject(new Error("FAULT_HOLDER_EXITED"));
     });
   });
   const closed = new Promise<number | null>((resolve) =>
