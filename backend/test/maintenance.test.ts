@@ -6,6 +6,7 @@ import {
   readFileSync,
   existsSync,
   renameSync,
+  symlinkSync,
   readdirSync,
   mkdirSync,
 } from "node:fs";
@@ -94,6 +95,79 @@ describe("backup and persistent recovery jobs", () => {
       expect(readFileSync(unknown, "utf8")).toBe("preserve-unknown");
       expect(existsSync(source + "-wal")).toBe(true);
       expect(existsSync(source + "-shm")).toBe(true);
+    } finally {
+      sql.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("retains complete daily image sets and protects incomplete or mixed directories", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "shopmate-daily-assets-"));
+    const sql = openDatabase(":memory:");
+    try {
+      const id = crypto.randomUUID();
+      const bytes = Buffer.from("image");
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      sql.exec(
+        "CREATE TABLE external_assets(id TEXT PRIMARY KEY, storage TEXT, status TEXT, bytes INTEGER, sha256 TEXT)",
+      );
+      sql
+        .prepare(
+          "INSERT INTO external_assets VALUES (?, 'local', 'ready', ?, ?)",
+        )
+        .run(id, bytes.length, sha256);
+      const paths: string[] = [];
+      for (const name of ["a", "b", "c", "d"]) {
+        const path = join(dir, "shopmate-daily-" + name + ".sqlite");
+        paths.push(path);
+        const manifest = await backupDatabase(sql, path, { reason: "daily" });
+        const assets = path + ".assets";
+        mkdirSync(assets);
+        writeFileSync(
+          join(assets, "manifest.json"),
+          JSON.stringify({
+            format: 1,
+            snapshotSha256: manifest.sha256,
+            items: [{ id, path: id + ".webp", bytes: bytes.length, sha256 }],
+          }),
+        );
+        if (name !== "d")
+          writeFileSync(
+            join(assets, id + ".webp"),
+            name === "c" ? "wrong" : bytes,
+          );
+        if (name === "b") writeFileSync(join(assets, "unrelated"), "keep");
+      }
+      expect(pruneDailyBackups(dir, 1)).toEqual([]);
+      writeFileSync(join(paths[3] + ".assets", id + ".webp"), bytes);
+      const index = join(paths[3] + ".assets", "manifest.json");
+      const valid = readFileSync(index, "utf8");
+      writeFileSync(
+        index,
+        JSON.stringify({ ...JSON.parse(valid), extra: true }),
+      );
+      expect(pruneDailyBackups(dir, 1)).toEqual([]);
+      writeFileSync(index, valid);
+      if (process.platform !== "win32") {
+        const external = join(dir, "external-manifest.json");
+        renameSync(index, external);
+        symlinkSync(external, index);
+        expect(pruneDailyBackups(dir, 1)).toEqual([]);
+        expect(readFileSync(external, "utf8")).toBe(valid);
+        rmSync(index);
+        renameSync(external, index);
+      }
+      const receipt = paths[0] + ".recovery-point.json";
+      writeFileSync(receipt, "{}");
+      expect(pruneDailyBackups(dir, 1)).toEqual([]);
+      expect(existsSync(receipt)).toBe(true);
+      rmSync(receipt);
+      expect(pruneDailyBackups(dir, 1)).toEqual([paths[0]]);
+      expect(existsSync(paths[0] + ".assets")).toBe(false);
+      for (const path of paths.slice(1)) expect(existsSync(path)).toBe(true);
+      expect(
+        readFileSync(join(paths[1] + ".assets", "unrelated"), "utf8"),
+      ).toBe("keep");
     } finally {
       sql.close();
       rmSync(dir, { recursive: true, force: true });

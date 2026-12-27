@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { parseNotification } from "./notification-payload";
 import { createHash } from "node:crypto";
 import { transaction } from "./database";
 import { insertStoredRecord } from "./storage";
@@ -58,37 +59,7 @@ export function runDueJobs(
             .prepare("SELECT status FROM job_queue WHERE id=?")
             .get(job.id) as { status: string } | undefined;
           if (current?.status !== "pending") return;
-          let payload: {
-            userId?: unknown;
-            orderId?: unknown;
-            afterSaleId?: unknown;
-            conversationId?: unknown;
-            actionMessageId?: unknown;
-            text?: unknown;
-          };
-          try {
-            payload = JSON.parse(job.payload);
-          } catch {
-            throw new Error("INVALID_NOTIFICATION_PAYLOAD");
-          }
-          if (
-            !payload ||
-            typeof payload.userId !== "string" ||
-            !payload.userId ||
-            typeof payload.text !== "string" ||
-            !payload.text.trim() ||
-            payload.text.length > 1000 ||
-            (payload.orderId !== undefined &&
-              typeof payload.orderId !== "string") ||
-            (payload.afterSaleId !== undefined &&
-              typeof payload.afterSaleId !== "string") ||
-            (payload.conversationId !== undefined &&
-              typeof payload.conversationId !== "string") ||
-            (payload.actionMessageId !== undefined &&
-              (typeof payload.actionMessageId !== "string" ||
-                typeof payload.conversationId !== "string"))
-          )
-            throw new Error("INVALID_NOTIFICATION_PAYLOAD");
+          const payload = parseNotification(job.payload);
           const id = `notification-${createHash("sha256").update(job.id).digest("hex")}`;
           insertStoredRecord(
             sql,
@@ -96,9 +67,7 @@ export function runDueJobs(
             {
               id,
               userId: payload.userId,
-              ...(payload.orderId
-                ? { orderId: payload.orderId as string }
-                : {}),
+              ...(payload.orderId ? { orderId: payload.orderId } : {}),
               ...(payload.afterSaleId
                 ? { afterSaleId: payload.afterSaleId }
                 : {}),

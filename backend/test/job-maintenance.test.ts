@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import type { Server } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { openDatabase, queryRecord } from "../src/database";
+import { insertStoredRecord } from "../src/storage";
+import { openDatabase, queryRecord, transaction } from "../src/database";
 import { createApp } from "../src/app";
 import { tokenHash } from "../src/auth";
 import { ensureRuntimeSchema } from "../src/runtime";
@@ -37,7 +38,7 @@ beforeAll(async () => {
 });
 beforeEach(() =>
   sql.exec(
-    "DELETE FROM job_queue; DELETE FROM command_results; DELETE FROM operation_audit",
+    "DELETE FROM biz_notifications; DELETE FROM job_queue; DELETE FROM command_results; DELETE FROM operation_audit",
   ),
 );
 afterAll(async () => {
@@ -170,6 +171,63 @@ it("replays a lost result, rejects stale cycles and delivers the original notifi
   ).json();
   expect(recovered).toMatchObject({ found: true, result: result.result });
 });
+it("recovers linked notifications only for the matching customer and target", async () => {
+  transaction(sql, () => {
+    insertStoredRecord(sql, "orders", { id: "order", userId: "customer" });
+    insertStoredRecord(sql, "afterSales", {
+      id: "sale",
+      userId: "customer",
+      orderId: "order",
+    });
+    insertStoredRecord(sql, "conversations", {
+      id: "chat",
+      userId: "customer",
+      messages: [{ id: "agent", role: "agent" }],
+    });
+    insertStoredRecord(sql, "conversations", {
+      id: "other",
+      userId: "different",
+      messages: [],
+    });
+  });
+  for (const [id, links, status] of [
+    ["refund", { orderId: "order", afterSaleId: "sale" }, 200],
+    ["reply", { conversationId: "chat", actionMessageId: "agent" }, 200],
+    ["wrong-sale", { orderId: "order", afterSaleId: "missing" }, 409],
+    ["wrong-owner", { conversationId: "other" }, 409],
+    [
+      "wrong-message",
+      { conversationId: "chat", actionMessageId: "other" },
+      409,
+    ],
+    ["no-chat", { actionMessageId: "agent" }, 409],
+  ] as const) {
+    job(
+      id,
+      "notification",
+      JSON.stringify({ userId: "customer", text: id, ...links }),
+    );
+    expect((await retry(id)).status, id).toBe(status);
+  }
+  runDueJobs(sql);
+  const messages = sql
+    .prepare(
+      "SELECT data FROM biz_notifications WHERE json_extract(data,'$.text') IN ('refund','reply')",
+    )
+    .all()
+    .map((row) => JSON.parse(String(row.data)));
+  expect(messages).toHaveLength(2);
+  expect(messages).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ afterSaleId: "sale", orderId: "order" }),
+      expect.objectContaining({
+        conversationId: "chat",
+        actionMessageId: "agent",
+      }),
+    ]),
+  );
+});
+
 it("rejects unknown, malformed and mismatched-owner payloads and only requeues supported failures", async () => {
   job("unknown", "unsupported");
   job("broken", "notification", "{");

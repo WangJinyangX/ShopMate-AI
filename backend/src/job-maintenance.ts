@@ -1,7 +1,9 @@
-import { transaction } from "./database";
+import type { Conversation } from "../../shared/domain/types";
+import { transaction, queryRecord } from "./database";
 import { HttpError } from "./errors";
 import { admin, context } from "./repository";
 import { demand } from "./permissions";
+import { notificationPayload } from "./notification-payload";
 import { audit } from "./runtime";
 
 /** Recovery changes only scheduling; the original payload and deterministic job id stay intact. */
@@ -57,24 +59,44 @@ export const maintenanceCommands = {
             valid =
               id === "expiry-recurring" && Object.keys(payload).length === 0;
           if (job.kind === "notification") {
-            valid =
-              typeof payload.userId === "string" &&
-              !!payload.userId.trim() &&
-              typeof payload.text === "string" &&
-              !!payload.text.trim() &&
-              payload.text.length <= 1000 &&
-              (payload.orderId === undefined ||
-                typeof payload.orderId === "string") &&
-              Object.keys(payload).every((key) =>
-                ["userId", "text", "orderId"].includes(key),
-              ) &&
-              !!sql
-                .prepare("SELECT 1 FROM accounts WHERE id=? AND role='user'")
-                .get(payload.userId);
-            if (valid && payload.orderId !== undefined)
+            const result = notificationPayload.safeParse(payload);
+            if (result.success) {
+              const {
+                userId,
+                orderId,
+                afterSaleId,
+                conversationId,
+                actionMessageId,
+              } = result.data;
               valid = !!sql
-                .prepare("SELECT 1 FROM biz_orders WHERE key=? AND user_id=?")
-                .get(payload.orderId, payload.userId);
+                .prepare("SELECT 1 FROM accounts WHERE id=? AND role='user'")
+                .get(userId);
+              if (valid && orderId)
+                valid = !!sql
+                  .prepare("SELECT 1 FROM biz_orders WHERE key=? AND user_id=?")
+                  .get(orderId, userId);
+              if (valid && afterSaleId)
+                valid = !!sql
+                  .prepare(
+                    "SELECT 1 FROM biz_after_sales WHERE key=? AND order_id=? AND user_id=?",
+                  )
+                  .get(afterSaleId, orderId!, userId);
+              if (valid && conversationId) {
+                const chat = queryRecord<Conversation>(
+                  sql,
+                  "conversations",
+                  conversationId,
+                );
+                valid =
+                  chat?.userId === userId &&
+                  (!actionMessageId ||
+                    chat.messages.some(
+                      (message) =>
+                        message.id === actionMessageId &&
+                        message.role === "agent",
+                    ));
+              }
+            }
           }
         }
       } catch {
