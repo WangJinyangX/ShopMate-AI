@@ -2,6 +2,8 @@
 import { readHttpSnapshot } from "../../../shared/testing/http-snapshot.mjs";
 import {
   qualityCases,
+  microsPerSuccess,
+  taskPassed,
   knowledgeDocuments,
   evaluateQualityCase,
   summarizeQuality,
@@ -891,18 +893,15 @@ try {
       tasks: summarizeUsage(caseRequests),
       preparation: summarizeUsage(overhead),
     };
-    const completed = report.cases.filter(
-      (item) => item.ok && !item.degraded?.length,
-    ).length;
-    report.cost.microsPerSuccess =
-      completed && !report.cost.tasks.unpriced
-        ? Math.round(report.cost.tasks.estimatedMicros / completed)
-        : null;
+    report.cost.microsPerSuccess = microsPerSuccess(
+      report.cases,
+      report.cost.tasks,
+    );
   }
   report.ok =
     !report.fatal &&
     report.cases.length === report.expectedCases?.length &&
-    report.cases.every((c) => c.ok);
+    report.cases.every(taskPassed);
   writePrivateReport(reportPath, JSON.stringify(report, null, 2), "quality-v2");
   writePrivateReport(
     reportPath.replace(/\.json$/, "") + ".human-review.json",

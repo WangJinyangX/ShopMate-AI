@@ -79,7 +79,7 @@ it("verifies the complete multi-user seed and a copied snapshot without changing
   );
 });
 
-it("accepts one new paid/refunded lifecycle while detecting duplicate money, changed history, lost commands, and projection damage", () => {
+it("accepts one new paid/refunded lifecycle while detecting duplicate payments and projection damage", () => {
   const copy = join(directory, "lifecycle.sqlite");
   copyFileSync(path, copy);
   let sql = openDatabase(copy);
@@ -157,7 +157,12 @@ it("accepts one new paid/refunded lifecycle while detecting duplicate money, cha
   expect(verifyStability(copy, baseline).checks.orderItemProjection).toBe(
     false,
   );
-  sql = openDatabase(copy);
+});
+
+it("detects changes to historical addresses and command results", () => {
+  const copy = join(directory, "history.sqlite");
+  copyFileSync(path, copy);
+  const sql = openDatabase(copy);
   sql
     .prepare(
       "UPDATE biz_orders SET data=json_set(data,'$.address.name','mutated historical value') WHERE key='history-000000'",
@@ -172,7 +177,15 @@ it("accepts one new paid/refunded lifecycle while detecting duplicate money, cha
   const changed = verifyStability(copy, baseline);
   expect(changed.checks.historicalOrdersUnchanged).toBe(false);
   expect(changed.checks.baselineCommandsPreserved).toBe(false);
-  sql = openDatabase(copy);
+});
+
+it("detects inconsistent SKU stock, reservations and orphan carts", () => {
+  const copy = join(directory, "stock.sqlite");
+  copyFileSync(path, copy);
+  const sql = openDatabase(copy);
+  const order = readDatabase(sql).orders.find(
+    (row) => row.id === "history-000000",
+  )!;
   sql
     .prepare(
       "UPDATE biz_products SET data=json_set(data,'$.skus[0].stock',json_extract(data,'$.skus[0].stock')+1) WHERE key=?",

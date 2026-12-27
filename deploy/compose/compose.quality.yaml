@@ -2,6 +2,9 @@
 # an independent project, port and data volume. No upstream credentials are required.
 services:
   api:
+    volumes:
+      - ./backend/scripts/ai/ai-eval-fixture.ts:/app/backend/scripts/ai/ai-eval-fixture.ts:ro
+      - ./backend/scripts/ai/ai-quality-holdout.mjs:/app/backend/scripts/ai/ai-quality-holdout.mjs:ro
     environment:
       AI_ENABLED: "true"
       # This isolated protocol matrix intentionally exceeds daily demo limits.
@@ -25,6 +28,8 @@ services:
   provider:
     image: shopmate-ai-api:${ACCEPTANCE_TAG:-acceptance}
     command: ["node", "scripts/ai/ai-quality-provider.mjs"]
+    volumes:
+      - ./backend/scripts/ai/ai-quality-provider.mjs:/app/backend/scripts/ai/ai-quality-provider.mjs:ro
     environment:
       AI_ACCEPTANCE_ALLOWED: "1"
       AI_QUALITY_PROVIDER_HOST: 0.0.0.0

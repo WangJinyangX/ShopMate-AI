@@ -10,6 +10,9 @@ services:
       RERANKER_ENABLED: "false"
       BACKUP_REPLICA_DIR: /app/replica
     volumes:
+      - ./backend/scripts/load/seed-stability.ts:/app/backend/scripts/load/seed-stability.ts:ro
+      - ./backend/scripts/load/verify-stability.ts:/app/backend/scripts/load/verify-stability.ts:ro
+      - ./backend/scripts/load/force-backup-due.mjs:/app/backend/scripts/load/force-backup-due.mjs:ro
       - ${REPLICA_PATH:?Set an independent acceptance replica directory}:/app/replica
     depends_on:
       provider:
@@ -17,6 +20,8 @@ services:
   provider:
     image: shopmate-ai-api:${ACCEPTANCE_TAG:-production-load}
     command: [node, --import, tsx, scripts/load/stability-provider.ts]
+    volumes:
+      - ./backend/scripts/load/stability-provider.ts:/app/backend/scripts/load/stability-provider.ts:ro
     environment:
       SHOPMATE_ENV: acceptance
       STABILITY_ALLOWED: "1"

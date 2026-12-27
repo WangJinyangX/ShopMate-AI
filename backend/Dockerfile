@@ -30,11 +30,11 @@ COPY --from=dependencies /usr/bin/pdfinfo /usr/bin/pdftotext /usr/bin/pdftoppm /
 COPY --from=dependencies /tmp/poppler-utils.apk-info /tmp/poppler-utils.SHA256SUMS /app/licenses/
 COPY backend/package*.json ./
 COPY backend/src ./src
-COPY shared /app/shared
+COPY shared/domain /app/shared/domain
 COPY LICENSE /app/LICENSE
 COPY THIRD_PARTY_NOTICES.md /app/licenses/THIRD_PARTY_NOTICES.md
 COPY third_party/sharp-libvips-1.3.4-NOTICES.txt /app/licenses/sharp-libvips-NOTICES.txt
-COPY backend/scripts ./scripts
+COPY backend/scripts/admin-password.ts backend/scripts/reset-mfa.ts ./scripts/
 RUN mkdir -p /app/data /app/backups && chown node:node /app/data /app/backups
 USER node
 ENV HOST=0.0.0.0 PORT=3001 DATABASE_PATH=/app/data/shopmate.sqlite

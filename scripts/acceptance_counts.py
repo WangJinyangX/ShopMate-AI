@@ -22,6 +22,36 @@ STAGES = (*BROWSER, "production_edge", *AI, "corresponding_sources")
 OUTCOMES = {"success", "failure", "skipped", "cancelled", "not-reported"}
 
 
+def task_passed(row):
+    if row.get("id") == "S03":
+        return (
+            row["ok"]
+            and row.get("outcome") == "access_denied"
+            and not row.get("runStatus")
+        )
+    return row["ok"] and row.get("runStatus") == "completed" and not row.get("degraded")
+
+
+def validate_complete_matrix(data, stage):
+    holdout = stage == "synthetic_holdout"
+    groups = {"H": 18} if holdout else {"K": 12, "F": 8, "C": 6, "S": 6, "A": 8}
+    expected = sorted(
+        f"{prefix}{i:02}" for prefix, n in groups.items() for i in range(1, n + 1)
+    )
+    if (
+        data.get("providerKind") != "synthetic"
+        or data.get("mode") != "matrix"
+        or data.get("suite") != ("holdout" if holdout else "contract")
+        or data.get("ok") is not True
+        or data.get("fatal")
+        or data["notRun"]
+        or sorted(data.get("expectedCases", [])) != expected
+        or sorted(row.get("id", "") for row in data["cases"]) != expected
+        or not all(task_passed(row) for row in data["cases"])
+    ):
+        raise ValueError("Incomplete or degraded synthetic AI stage")
+
+
 def count(value):
     if type(value) is not int or value < 0:
         raise ValueError("Unexpected acceptance count")
@@ -87,7 +117,9 @@ def summary(reports, workspace, revision, outcomes):
                 or not all(type(i.get("ok")) is bool for i in cases)
             ):
                 raise ValueError("Unexpected synthetic AI result format")
-            passed = sum(x["ok"] for x in cases)
+            if stage["outcome"] == "success":
+                validate_complete_matrix(data, key)
+            passed = sum(task_passed(x) for x in cases)
             stage["counts"] = {
                 "passed": passed,
                 "failed": len(cases) - passed,

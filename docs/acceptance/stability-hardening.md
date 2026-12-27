@@ -99,16 +99,16 @@ $env:LOAD_HISTORY = '10000'
 $env:BACKUP_PATH = Join-Path (Get-Location) ".delivery/$stabilityProject/backups"
 $env:REPLICA_PATH = Join-Path (Get-Location) ".delivery/$stabilityProject/replica"
 New-Item -ItemType Directory -Force $env:BACKUP_PATH,$env:REPLICA_PATH | Out-Null
-$stabilityCompose = @('-p',$stabilityProject,'-f','compose.yaml','-f','deploy/compose.production-load.yaml','-f','deploy/compose.stability.yaml')
+$stabilityCompose = @('-p',$stabilityProject,'-f','compose.yaml','-f','deploy/compose/compose.production-load.yaml','-f','deploy/compose/compose.stability.yaml')
 docker compose @stabilityCompose build
-docker compose @stabilityCompose run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/seed-stability.ts
+docker compose @stabilityCompose run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/load/seed-stability.ts
 # 服务启动前捕获基线；命令仅输出数量和摘要。
-docker compose @stabilityCompose run --rm --no-deps -e LOAD_TEST_ALLOWED api node --import tsx scripts/verify-stability.ts --database /app/data/shopmate.sqlite --capture-baseline
+docker compose @stabilityCompose run --rm --no-deps -e LOAD_TEST_ALLOWED api node --import tsx scripts/load/verify-stability.ts --database /app/data/shopmate.sqlite --capture-baseline
 docker compose @stabilityCompose up -d --wait
 $env:LOAD_BASE_URL = $env:APP_ORIGINS
 $env:LOAD_CONTAINER = "$stabilityProject-api-1"
 $env:LOAD_REPORT = ".delivery/$stabilityProject/load.json"
-node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/stability-load.ts
+node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load/stability-load.ts
 ```
 
 逐条检查退出码；基线JSON保存到专用目录，复制到验收容器后用 `verify-stability.ts --database 路径 --baseline 基线路径` 比较。`STABILITY_SMOKE=1` 用于短时脚本检查；两小时验收使用完整运行方式。备份、副本和离线恢复操作见运维手册，所有目标必须为新的验收路径。
@@ -123,9 +123,7 @@ if ($LASTEXITCODE -ne 0 -or $info.Config.Labels.'shopmate.acceptance' -ne 'produ
     $info.Config.Labels.'com.docker.compose.project' -ne $target.Substring(0,$target.Length-6)) {
   throw 'Isolation labels do not match'
 }
-docker cp docs/qa/stability-20261020/force-backup-due.mjs "${target}:/tmp/force-backup-due.mjs"
-if ($LASTEXITCODE -ne 0) { throw 'Copy failed' }
-docker exec -e LOAD_TEST_ALLOWED=1 $target node /tmp/force-backup-due.mjs 50-clients
+docker exec -e LOAD_TEST_ALLOWED=1 $target node scripts/load/force-backup-due.mjs 50-clients
 if ($LASTEXITCODE -ne 0) { throw 'Schedule simulation failed' }
 ```
 

@@ -79,6 +79,8 @@ ShopMate-AI/
 
 ## 后端脚本索引
 
+生产 API 镜像保留 `admin-password.ts` 和 `reset-mfa.ts`。数据库备份、校验与恢复入口仍在 `src/maintenance.ts`。角色夹具、评测及负载工具由对应独立 Compose 配置只读挂载指定文件。监控及报告分析在宿主机运行，压测产生的对账数据库随独立工作目录释放，最后一次对账报告写在 `.delivery/reconciliation-load/report.json`。
+
 下表按 `backend/scripts/` 的相对路径列出脚本及关联的夹具生成器。带造数、业务写入或故障注入的工具只用于其文档要求的独立验收环境；不因脚本存在就默认执行。
 
 | 脚本                                                                        | 用途与前提                                                                                                                          |
@@ -109,7 +111,7 @@ ShopMate-AI/
 | `acceptance/seed-role-maintenance.ts`                                       | 只为显式允许且没有普通用户／订单的新隔离库生成25条失败通知夹具，不是修复工具                                                        |
 | `load/verify-stability.ts`                                                  | 对隔离验收数据库捕获基线和只读核验，不迁移、不关闭过期订单、不修复数据                                                              |
 
-`docs/qa/stability-20261020/force-backup-due.mjs` 是专项证据附带的备份到期模拟工具，保留在报告目录以便回溯；其修改行为和隔离限制见[专项复跑说明](acceptance/stability-hardening.md#复跑)。常规密码与数据库维护使用 `backend/package.json` 的 `admin:password`、`maintenance` 命令，入口分别位于 `backend/scripts/admin-password.ts` 与 `backend/src/maintenance.ts`。
+`backend/scripts/load/force-backup-due.mjs` 仅在稳定性环境中模拟备份到期，要求核实项目标签、阶段及独立造数结果；其修改行为和隔离限制见[专项复跑说明](acceptance/stability-hardening.md#复跑)。常规密码与数据库维护使用 `backend/package.json` 的 `admin:password`、`maintenance` 命令，入口分别位于 `backend/scripts/admin-password.ts` 与 `backend/src/maintenance.ts`。
 
 ## 前端脚本索引
 
@@ -119,7 +121,7 @@ ShopMate-AI/
 | `frontend/scripts/capture-auth.mjs` | 拍摄用户登录、后台登录和手机注册页面                                                                                                                                          |
 | `frontend/scripts/audit-pages.mjs`  | `before`/`after` 页面截图与布局测量，输出到被忽略的 `.taste-skill/page-audit/`；会操作账号、订单、咨询等流程，必须显式指定 `PLAYWRIGHT_BASE_URL` 并使用独立验收部署及测试账号 |
 
-`frontend/scripts/check-format.mjs` 负责 Git 文件范围内的格式检查。上述截图工具使用 Playwright，Windows 默认启动 Edge。请通过 `PLAYWRIGHT_BASE_URL` 显式指定隔离站点根地址。两个 capture 脚本在 `.taste-skill/screenshots/` 下按次生成新目录，不覆盖历史图片。界面复审的历史操作入口见[归档报告](archive/ui-review.md)。
+`frontend/scripts/check-format.mjs` 负责 Git 文件范围内的格式检查。上述截图工具使用 Playwright，Windows 默认启动 Edge。请通过 `PLAYWRIGHT_BASE_URL` 显式指定隔离站点根地址。两个 capture 脚本在 `.delivery/screenshots/` 下各自更新一组输出。界面复审的历史操作入口见[归档报告](archive/ui-review.md)。
 
 根目录的 `scripts/check-docs.mjs` 是文档维护脚本：执行 `node scripts/check-docs.mjs`，检查 Git 跟踪和未忽略 Markdown 中本地 Markdown 链接及 HTML 图片/链接的目标文件是否存在，发现缺失则返回失败。它不检查锚点或外部网站可访问性。
 
@@ -135,7 +137,7 @@ Windows 宿主机的 `scripts/retain_latest_backup.py` 验证备份后保留最�
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `compose.yaml`                                                                    | 日常 API/Web、业务数据卷、备份绑定目录、资源限制和本机入口；首次部署见[README](../README.md)            |
 | `frontend/Dockerfile`                                                             | 多阶段构建前端，用 `frontend/nginx/nginx.conf` 托管产物                                                 |
-| `backend/Dockerfile`                                                              | API 运行镜像，包含后端脚本、共享代码及 PDF 解析工具                                                     |
+| `backend/Dockerfile`                                                              | API 运行镜像，仅附账号维护脚本、业务域代码和 PDF 解析工具                                               |
 | `frontend/nginx/nginx.conf`                                                       | 静态资源、前端路由回退、API 代理与 Web 健康入口                                                         |
 | `deploy/compose/compose.acceptance.yaml`                                          | 叠加日常编排用于独立功能/故障验收，隔离镜像标签与备份卷，关闭请求日志和自动备份；可选开启历史命令兼容   |
 | `deploy/compose/compose.production-load.yaml`                                     | 叠加日常编排用于保留日志和自动备份的独立负载验收，要求专用备份目录；不与 `compose.acceptance.yaml` 叠加 |
