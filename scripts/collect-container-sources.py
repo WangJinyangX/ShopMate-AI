@@ -8,17 +8,32 @@ import os
 import re
 import subprocess
 import tarfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 from container_layers import inspect_images
 from container_candidate import verify
 from historical_tool_licenses import supplement
-from sharp_source_archive import download_sharp_source
+from sharp_source_archive import TREE_URL, download_sharp_source
 
 
 def run(*args):
     return subprocess.check_output(args, text=True).strip()
+
+
+def open_source(request):
+    """Retry a busy source mirror only before any response bytes are consumed."""
+    for delay in (2, 8, None):
+        try:
+            return urllib.request.urlopen(request, timeout=120)
+        except urllib.error.HTTPError as error:
+            if error.code != 503 or delay is None:
+                raise
+            error.close()
+            print(f"Source server busy (503): {request.host}, retrying in {delay}s")
+            time.sleep(delay)
 
 
 def download(url, target):
@@ -36,9 +51,11 @@ def download(url, target):
     request = urllib.request.Request(location, headers=headers)
     # Shared runners can exhaust the anonymous API quota. Never forward this
     # read-only token to redirected downloads or other upstream hosts.
-    if pull_patch and (token := os.environ.get("SHOPMATE_PATCH_TOKEN")):
+    if (pull_patch or url == TREE_URL) and (
+        token := os.environ.get("SHOPMATE_PATCH_TOKEN")
+    ):
         request.add_unredirected_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(request, timeout=120) as response:
+    with open_source(request) as response:
         if (
             pull_patch
             and response.headers.get_content_type() != "application/vnd.github.v3.patch"
@@ -487,11 +504,11 @@ def collect(
     checksums = [
         f"{sha256(p)}  {p.relative_to(output).as_posix()}"
         for p in sorted(output.rglob("*"))
-        if p.is_file()
-        and not (
+        if not (
             p.relative_to(output).parts[0] == "alpine"
             and p.relative_to(output).parts[2:3] == ("src",)
         )
+        and p.is_file()
     ]
     (output / "SHA256SUMS").write_text("\n".join(checksums) + "\n")
     return manifest

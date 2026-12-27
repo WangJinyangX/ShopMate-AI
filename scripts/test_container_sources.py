@@ -19,6 +19,31 @@ spec.loader.exec_module(sources)
 
 
 class ContainerSourceTests(unittest.TestCase):
+    @patch("time.sleep")
+    def test_source_overload_is_bounded_and_never_bypasses_validation(self, sleep):
+        url = "https://example.org/source.tar"
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "source.tar"
+            for code, attempts in ((503, 3), (404, 1)):
+                sleep.reset_mock()
+                with patch(
+                    "urllib.request.urlopen",
+                    side_effect=HTTPError(url, code, "error", {}, None),
+                ) as request:
+                    with self.assertRaises(HTTPError):
+                        sources.download(url, target)
+                    self.assertEqual(request.call_count, attempts)
+                    self.assertEqual(sleep.call_count, attempts - 1)
+                    self.assertFalse(target.exists())
+            response = io.BytesIO(b"source")
+            response.headers = {"Content-Length": "7"}
+            with patch(
+                "urllib.request.urlopen",
+                side_effect=[HTTPError(url, 503, "busy", {}, None), response],
+            ):
+                with self.assertRaisesRegex(ValueError, "Incomplete source download"):
+                    sources.download(url, target)
+
     @patch.dict(os.environ, {"SHOPMATE_PATCH_TOKEN": "test-only"})
     def test_collects_pull_request_patch_through_the_github_api(self):
         original = "https://patch-diff.githubusercontent.com/raw/google/libultrahdr/pull/383.patch"
@@ -53,6 +78,21 @@ class ContainerSourceTests(unittest.TestCase):
                             request.get_header("Accept"),
                             "application/vnd.github.v3.patch",
                         )
+
+    @patch.dict(os.environ, {"SHOPMATE_PATCH_TOKEN": "test-only"})
+    def test_authenticates_only_the_pinned_tree_request_without_redirects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for url, expected in (
+                (sources.TREE_URL, "Bearer test-only"),
+                (sources.TREE_URL + "&other=1", None),
+            ):
+                response = io.BytesIO(b"{}")
+                response.headers = Message()
+                with patch("urllib.request.urlopen", return_value=response) as request:
+                    sources.download(url, Path(directory) / "tree")
+                sent = request.call_args.args[0]
+                self.assertEqual(sent.get_header("Authorization"), expected)
+                self.assertNotIn("Authorization", sent.headers)
 
     @patch.dict(os.environ, {"SHOPMATE_PATCH_TOKEN": "test-only"})
     def test_normal_download_has_no_github_authorization(self):
