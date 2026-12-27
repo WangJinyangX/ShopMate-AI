@@ -4,7 +4,8 @@ COPY frontend/package*.json ./
 ARG NPM_REGISTRY=https://registry.npmjs.org
 ARG NPM_PREFER_OFFLINE=false
 RUN --mount=type=cache,id=shopmate-web-npm24,target=/root/.npm,sharing=locked \
-    npm ci --registry="${NPM_REGISTRY}" --prefer-offline="${NPM_PREFER_OFFLINE}"
+    npm ci --registry="${NPM_REGISTRY}" --prefer-offline="${NPM_PREFER_OFFLINE}" && \
+    node --input-type=module -e "await import('rolldown')"
 COPY frontend/ ./
 COPY shared/ /app/shared/
 RUN npm run build

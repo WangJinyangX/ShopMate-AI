@@ -11,6 +11,8 @@ services:
       BACKUP_DIR: /app/backups
       ALLOW_LEGACY_COMMANDS: "false"
     volumes:
+      - ./backend/scripts/load/seed-load.ts:/app/backend/scripts/load/seed-load.ts:ro
+      - ./backend/scripts/load/prepare-load-backups.ts:/app/backend/scripts/load/prepare-load-backups.ts:ro
       - ${BACKUP_PATH:?Set an independent absolute backup directory}:/app/backups
   web:
     image: shopmate-ai-web:${ACCEPTANCE_TAG:-production-load}

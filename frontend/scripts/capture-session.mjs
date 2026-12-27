@@ -1,5 +1,5 @@
 import { chromium } from "@playwright/test";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,10 +18,10 @@ export async function capturePages(group, takeScreenshots) {
     );
 
   const root = fileURLToPath(
-    new URL("../../.taste-skill/screenshots/", import.meta.url),
+    new URL("../../.delivery/screenshots/", import.meta.url),
   );
-  await mkdir(root, { recursive: true });
-  const destination = await mkdtemp(join(root, group + "-"));
+  const destination = join(root, group);
+  await mkdir(destination, { recursive: true });
   const browser = await chromium.launch({
     channel: process.platform === "win32" ? "msedge" : undefined,
   });

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtempDisposable, mkdir, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { openDatabase, transaction } from "../../src/database";
 import { createAccount } from "../../src/auth";
@@ -10,10 +10,10 @@ const output = resolve(
   process.env.RECONCILIATION_REPORT_DIR ?? "../.delivery/reconciliation-load",
 );
 await mkdir(output, { recursive: true });
-const folder = await mkdtemp(join(output, "isolated-"));
+await using workspace = await mkdtempDisposable(join(output, "isolated-"));
 const results = [];
 for (const count of [1000, 10000, 50000]) {
-  const sql = openDatabase(join(folder, `history-${count}.sqlite`));
+  using sql = openDatabase(join(workspace.path, `history-${count}.sqlite`));
   await createAccount(
     sql,
     {
@@ -101,8 +101,10 @@ for (const count of [1000, 10000, 50000]) {
     }
   });
   const app = await createApp(sql, { origins: [] });
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise<void>((resolve) => server.once("listening", resolve));
+  await using server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) =>
+    server.once("error", reject).once("listening", resolve),
+  );
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   try {
     const login = await fetch(`${base}/api/auth/login`, {
@@ -132,31 +134,36 @@ for (const count of [1000, 10000, 50000]) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
     })();
-    const started = performance.now();
-    try {
-      const response = await fetch(`${base}/api/admin/reconciliation`, {
-        headers: { Cookie: cookie },
-      });
-      const report = await response.json();
-      if (!response.ok || !report.balanced)
-        throw new Error("RECONCILIATION_FAILED");
-      const elapsedMs = Math.round(performance.now() - started);
-      results.push({
-        historicalOrders: count,
-        historicalPayments: count / 2,
-        reconciliationMs: elapsedMs,
-        snapshotRevision: report.revision,
-        healthSamples: health.length,
-        healthMaxMs: Math.round(Math.max(...health)),
-      });
-    } finally {
-      running = false;
-      await probe;
-    }
+    const reconcile = async () => {
+      const started = performance.now();
+      try {
+        const response = await fetch(`${base}/api/admin/reconciliation`, {
+          headers: { Cookie: cookie },
+        });
+        const report = await response.json();
+        if (!response.ok || !report.balanced)
+          throw new Error("RECONCILIATION_FAILED");
+        const elapsedMs = Math.round(performance.now() - started);
+        return {
+          reconciliationMs: elapsedMs,
+          snapshotRevision: report.revision,
+        };
+      } finally {
+        running = false;
+      }
+    };
+    const [check, sample] = await Promise.allSettled([reconcile(), probe]);
+    if (check.status === "rejected") throw check.reason;
+    if (sample.status === "rejected") throw sample.reason;
+    results.push({
+      historicalOrders: count,
+      historicalPayments: count / 2,
+      ...check.value,
+      healthSamples: health.length,
+      healthMaxMs: Math.round(Math.max(...health)),
+    });
   } finally {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    sql.close();
   }
 }
 const report = {
@@ -165,5 +172,5 @@ const report = {
     "Isolated synthetic file-backed databases; health probes overlap real HTTP reconciliation. Not production capacity or payment throughput.",
   results,
 };
-await writeFile(join(folder, "report.json"), JSON.stringify(report, null, 2));
-console.log(JSON.stringify({ report: join(folder, "report.json"), ...report }));
+await writeFile(join(output, "report.json"), JSON.stringify(report, null, 2));
+console.log(JSON.stringify({ report: join(output, "report.json"), ...report }));

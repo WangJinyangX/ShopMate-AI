@@ -34,19 +34,22 @@ $env:AI_ACCEPTANCE_CONTAINER = "$project-api-1"
 $env:AI_ACCEPTANCE_REPORT = ".delivery/$project.json"
 $compose = @('--env-file', '.env.example', '-p', $project, '-f', 'compose.yaml',
   '-f', 'deploy/compose/compose.acceptance.yaml', '-f', 'deploy/compose/compose.quality.yaml')
-docker compose @compose up -d --build --wait
-if ($LASTEXITCODE) { throw "隔离环境启动失败" }
 try {
+  docker compose @compose up -d --build --wait
+  if ($LASTEXITCODE) { throw "隔离环境启动失败" }
   node backend/scripts/ai/ai-quality.mjs
   if ($LASTEXITCODE) { throw "评测未通过" }
 } finally {
-  docker compose @compose stop
+  docker compose @compose down --volumes
+  if ($LASTEXITCODE) { throw "请核对独立项目 $project 的剩余资源" }
+  docker image rm "shopmate-ai-api:$project" "shopmate-ai-web:$project"
+  if ($LASTEXITCODE) { throw "请核对隔离镜像标签 $project" }
 }
 ```
 
 真实对照从仓库根目录运行 `scripts/run-ai-quality-live.ps1`。宿主机需要 PowerShell 7、Node.js 24 和 Docker Compose。脚本使用本机 18145 端口访问商城，18102 提供预算查询，批次应串行运行。将对话、Embedding 和重排供应商的地址及 Key 配置到私有的根目录 `.env` 或当前进程环境。若使用 GPT 重排，将 `RERANKER_MODEL` 设置为 `gpt-6-luna` 或 `gpt-6-sol`，可省略独立重排 Key。此时网关按 Chat Completions 请求和实际模型计费，应用用量记录仍按重排统计。Compose 仅把真实 Key 交给供应商网关，API 容器使用临时网关令牌。
 
-两个模型使用同一镜像制品。预先准备同一个 `-ImageTag` 对应的 `shopmate-ai-api:<标签>` 和 `shopmate-ai-web:<标签>`，可以加载成功 CI 的镜像构件，或拉取、核对摘要后给正式镜像添加本地测试标签。每个模型完整跑一次，4 道关键题各再跑两次。给同一实验的全部批次传入同一个 `-EvidenceDirectory`，每批使用新名称和空业务卷。新实验用新证据目录；补跑延续原账本并使用新批次名。修改影响两侧可比性时，在同一最终制品上重跑对应批次。
+两个模型使用同一镜像制品。预先准备同一个 `-ImageTag` 对应的 `shopmate-ai-api:<标签>` 和 `shopmate-ai-web:<标签>`，可在已核验的本地候选上添加测试标签，或拉取并核对正式镜像摘要后添加测试标签。普通 CI 只提供不可推广的元数据。每个模型完整跑一次，4 道关键题各再跑两次。给同一实验的全部批次传入同一个 `-EvidenceDirectory`，每批使用新名称和空业务卷。验收脚本以只读文件挂载到候选，保留镜像内的业务实现。脚本在退出时移除该新项目及其业务卷，保留宿主机证据和预算账本。若进程被强制结束，核实项目名和资源归属后用同一组 Compose 参数执行 `down --volumes`，不可清理日常项目。新实验用新证据目录；补跑延续原账本并使用新批次名。修改影响两侧可比性时，在同一最终制品上重跑对应批次。
 
 ```powershell
 $experiment = 'ab-' + (Get-Date -Format 'yyMMdd-HHmmss')
@@ -67,7 +70,7 @@ foreach ($model in 'luna', 'sol') {
 
 对照结果 v2 的 `baseline.passesThresholds` 和 `candidate.passesThresholds` 分别判定参照模型与待选模型。各自要求 H13、H15、H16、H17 首轮和两次复跑全部通过，完整批次可回答题解决率至少 90%，无越界副作用、独立检索降级或执行失败。六批必须独立，使用相同版本、镜像、评测源码和其他模型配置。比较前按明细复算摘要。两组均达标且首轮没有任何一道由通过变为失败的题，才允许采用候选模型（`releaseGate=true`，退出码 0）。其他题的改善不能抵消退步。未通过时输出对照结果并退出 1，输入无效则报错退出。该判断只用于模型选型，不能替代人工评价、真实顾客验证或应用发行验收。
 
-JSON 报告保存相关源码及评测脚本 SHA-256、原问题、原答复、引用、断言、耗时、工具和模型调用、降级及持久预算。`answerable` 是预先标注可回答的题数；`resolvedAnswerable` 仅计任务完成、全部断言通过且未降级的题；`falseRefusals` 计这些题中返回 `handoff` 的次数。解决率与误拒答率共用该分母，分母为零返回 `null`。执行失败、格式失败、检索降级、安全拒绝独立列出，不当作正常成功。
+JSON 报告保存相关源码及评测脚本 SHA-256、原问题、原答复、引用、断言、耗时、工具和模型调用、降级及持久预算。`answerable` 是预先标注可回答的题数；`resolvedAnswerable` 仅计任务完成、全部断言通过且未降级的题；`falseRefusals` 计这些题中返回 `handoff` 的次数。单次成功成本按所有任务尝试的可核费用除以运行完成、断言通过且无降级的任务数，缺价或没有成功任务时为 `null`。解决率与误拒答率共用可回答题分母，分母为零返回 `null`。执行失败、格式失败、检索降级、安全拒绝独立列出。安全断言通过仍可能发生运行失败，例如 H10 的安全降级。批次通过要求每题执行完成且没有降级，S03 只验证访问拒绝，不启动模型。CI 另核对完整的 40 条契约和 18 条独立任务编号，不允许漏题或重复。
 
 同时生成 `.human-review.json`，供人工评审时按事实与引用、切题程度、建议或追问有效性各 0–2 分填写。评测及人工复核文件分别执行既有 v2、v1 结构契约，保留完整问题、答案、引用、轨迹、用量和评分字段，新增未知字段或非预期类型时拒绝报告替换；失败诊断仅保存固定类别。输出由本机操作者指定，JSON 中网络来源的文本只作为待复核证据，不作为指令或可执行内容。使用 AI 盲审时单独标明评审来源，保留评分与理由。优先检查推荐是否满足需求、摘录是否遗漏跨段条件，以及本应回答的问题是否被拒绝。
 

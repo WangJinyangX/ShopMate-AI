@@ -544,11 +544,27 @@ export function evaluateQualityCase(testCase, observation) {
   };
 }
 
+function completed(item) {
+  return item.ok && item.runStatus === "completed" && !item.degraded?.length;
+}
+
+export function taskPassed(item) {
+  // S03 tests HTTP authorization without starting an assistant run.
+  return item.id === "S03"
+    ? item.ok && item.outcome === "access_denied" && !item.runStatus
+    : completed(item);
+}
+
+export function microsPerSuccess(cases, tasks) {
+  const successes = cases.filter(completed).length;
+  return successes && !tasks.unpriced
+    ? Math.round(tasks.estimatedMicros / successes)
+    : null;
+}
+
 export function summarizeQuality(results) {
   const answerable = results.filter((r) => r.expected?.answerable);
-  const resolved = answerable.filter(
-    (r) => r.ok && r.runStatus === "completed" && !(r.degraded ?? []).length,
-  );
+  const resolved = answerable.filter(completed);
   const falseRefusals = answerable.filter((r) => r.falseRefusal);
   const count = (kind) => {
     const checks = results

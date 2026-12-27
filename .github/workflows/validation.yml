@@ -114,6 +114,16 @@ jobs:
           python3 scripts/container_candidate.py prepare --original "$RUNNER_TEMP/shopmate-original.tar" --runtime "$RUNNER_TEMP/shopmate-runtime.tar" --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
           docker compose -p shopmate-auth-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --no-build --pull never --force-recreate --wait
           python3 scripts/container_candidate.py stack --project shopmate-auth-ci --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
+      - name: Verify unmounted API candidate contents
+        working-directory: .
+        run: |
+          docker run --rm --network none shopmate-ai-api:acceptance node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            assert.deepEqual(fs.readdirSync("scripts").sort(), ["admin-password.ts", "reset-mfa.ts"]);
+            assert.equal(fs.existsSync("../shared/testing"), false);
+            assert.ok(fs.statSync("src/maintenance.ts").isFile());
+          '
       - name: Validate production edge and proxy configuration
         id: production_edge
         working-directory: .

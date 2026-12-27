@@ -3,6 +3,9 @@
 # The host ledger directory must be preserved across retries and gateway restarts.
 services:
   api:
+    volumes:
+      - ./backend/scripts/ai/ai-eval-fixture.ts:/app/backend/scripts/ai/ai-eval-fixture.ts:ro
+      - ./backend/scripts/ai/ai-quality-holdout.mjs:/app/backend/scripts/ai/ai-quality-holdout.mjs:ro
     environment:
       AI_ENABLED: "true"
       LLM_BASE_URL: http://provider:18102
@@ -36,6 +39,8 @@ services:
       RERANKER_URL: ${RERANKER_URL:-https://api.siliconflow.cn/v1/rerank}
       RERANKER_API_KEY: ${RERANKER_API_KEY:-}
     volumes:
+      - ./backend/scripts/ai/ai-acceptance-provider.mjs:/app/backend/scripts/ai/ai-acceptance-provider.mjs:ro
+      - ./backend/scripts/ai/ai-eval-cost.mjs:/app/backend/scripts/ai/ai-eval-cost.mjs:ro
       - ${AI_ACCEPTANCE_BUDGET_PATH:?Set a persistent dedicated ledger directory}:/app/acceptance-budget
     ports:
       - "127.0.0.1:18102:18102"

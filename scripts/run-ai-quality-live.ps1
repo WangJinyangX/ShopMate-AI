@@ -10,8 +10,7 @@ param(
   [string]$ImageTag,
   [string]$EvidenceDirectory = '.delivery/ai-evaluation',
   [ValidatePattern('^H\d{2}(,H\d{2})*$')]
-  [string]$CaseIds,
-  [switch]$LocalSource
+  [string]$CaseIds
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,30 +48,28 @@ try {
     'compose', '-p', $composeProject, '-f', 'compose.yaml',
     '-f', 'deploy/compose/compose.acceptance.yaml', '-f', 'deploy/compose/compose.quality-live.yaml'
   )
-  if ($LocalSource) {
-    $overlay = Join-Path $evidence 'local-overlay.yaml'
-    @'
-services:
-  api:
-    volumes:
-      - ./backend/src:/app/backend/src:ro
-      - ./backend/scripts:/app/backend/scripts:ro
-  provider:
-    volumes:
-      - ./backend/scripts:/app/backend/scripts:ro
-      - ./backend/src:/app/backend/src:ro
-'@ | Set-Content -LiteralPath $overlay -Encoding utf8
-    $compose += '-f', $overlay
+  # Each batch owns a new synthetic stack. The budget bind mount outlives it.
+  foreach ($resource in 'container','network','volume') {
+    $list = @('ls','-q')
+    if ($resource -eq 'container') { $list += '-a' }
+    $existing = & docker $resource @list --filter "label=com.docker.compose.project=$composeProject"
+    if ($LASTEXITCODE -ne 0 -or $existing) { throw "Batch project is not empty: $composeProject" }
+  }
+  $existingNetworks = & docker network ls --format '{{.Name}}'
+  if ($LASTEXITCODE -ne 0 -or $existingNetworks -contains "${composeProject}_default") { throw 'Batch network must not exist' }
+  $existingVolumes = & docker volume ls -q
+  if ($LASTEXITCODE -ne 0 -or $existingVolumes -contains "${composeProject}_api_data" -or $existingVolumes -contains "${composeProject}_acceptance_backups") {
+    throw 'Batch volumes must not exist'
   }
   $evaluationExit = 1
   try {
-    & docker @compose up -d --no-build --wait
+    & docker @compose up -d --no-build --pull never --wait
     if ($LASTEXITCODE -ne 0) { throw 'Live evaluation deployment failed to start' }
     & node backend/scripts/ai/ai-quality.mjs
     $evaluationExit = $LASTEXITCODE
   } finally {
-    & docker @compose stop
-    if ($LASTEXITCODE -ne 0) { throw 'Live evaluation deployment failed to stop' }
+    & docker @compose down --volumes
+    if ($LASTEXITCODE -ne 0) { throw "Check remaining isolated resources for $composeProject" }
   }
   exit $evaluationExit
 } finally {

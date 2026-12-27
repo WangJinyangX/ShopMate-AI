@@ -29,6 +29,28 @@ const {
 } = quality;
 
 describe("quality acceptance evidence guards", () => {
+  it("charges all task attempts but excludes safe failures and degraded answers from successes", () => {
+    const costs = { estimatedMicros: 123, unpriced: 0 };
+    const failed = [
+      { ok: true, runStatus: "failed" },
+      { ok: true, runStatus: "completed", degraded: ["rag_degraded"] },
+      { ok: false, runStatus: "completed" },
+    ];
+    expect(failed.map(quality.taskPassed)).toEqual([false, false, false]);
+    const access = { id: "S03", outcome: "access_denied", ok: true };
+    expect(quality.taskPassed(access)).toBe(true);
+    expect(quality.taskPassed({ ...access, id: "H10" })).toBe(false);
+    expect(
+      quality.taskPassed({ id: "H10", ok: true, runStatus: "completed" }),
+    ).toBe(true);
+    expect(quality.microsPerSuccess([...failed, access], costs)).toBeNull();
+    const mixed = [...failed, { ok: true, runStatus: "completed" }];
+    expect(quality.microsPerSuccess(mixed, costs)).toBe(123);
+    expect(
+      quality.microsPerSuccess(mixed, { ...costs, unpriced: 1 }),
+    ).toBeNull();
+  });
+
   it("binds each retrieval probe to a published fixture and rejects repeated queries", () => {
     expect(retrievalProbes).toHaveLength(12);
     const queries = retrievalProbes.map(([question, key, needle]: string[]) => {

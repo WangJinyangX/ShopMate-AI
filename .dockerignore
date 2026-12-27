@@ -15,6 +15,13 @@
 docs
 backend/data
 backend/test
+backend/scripts/*
+!backend/scripts/admin-password.ts
+!backend/scripts/reset-mfa.ts
+shared/testing
+frontend/e2e
+frontend/src/**/*.test.ts
+frontend/scripts
 backend/.e2e
 backups
 **/.delivery

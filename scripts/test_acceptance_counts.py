@@ -9,6 +9,36 @@ import container_candidate as candidate
 
 
 class AcceptanceCountsTests(unittest.TestCase):
+    def test_success_requires_the_real_suite_with_each_task_completed_once(self):
+        ids = [f"H{i:02}" for i in range(1, 19)]
+        data = {
+            "mode": "matrix",
+            "providerKind": "synthetic",
+            "suite": "holdout",
+            "ok": True,
+            "notRun": [],
+            "expectedCases": ids,
+            "cases": [{"id": key, "ok": True, "runStatus": "completed"} for key in ids],
+        }
+        counts.validate_complete_matrix(data, "synthetic_holdout")
+        for change in (
+            {"runStatus": "failed", "outcome": "safe_degradation"},
+            {"degraded": ["embedding"]},
+            {"id": "H11"},
+        ):
+            cases = list(data["cases"])
+            cases[9] = {**cases[9], **change}
+            with self.assertRaises(ValueError):
+                counts.validate_complete_matrix(
+                    {**data, "cases": cases}, "synthetic_holdout"
+                )
+        self.assertTrue(
+            counts.task_passed({"id": "S03", "ok": True, "outcome": "access_denied"})
+        )
+        self.assertFalse(
+            counts.task_passed({"id": "H10", "ok": True, "outcome": "access_denied"})
+        )
+
     def test_only_aggregates_plain_counts_and_preserves_missing(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)
@@ -49,7 +79,11 @@ class AcceptanceCountsTests(unittest.TestCase):
                 json.dumps(
                     {
                         "cases": [
-                            {"ok": True, "question": "no-echo"},
+                            {
+                                "ok": True,
+                                "runStatus": "completed",
+                                "question": "no-echo",
+                            },
                             {"ok": False, "error": "no-echo"},
                         ],
                         "notRun": ["no-echo"],
