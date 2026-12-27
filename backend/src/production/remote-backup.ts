@@ -14,6 +14,7 @@ import { z } from "zod";
 import { pathToFileURL } from "node:url";
 import {
   inspectBackup,
+  localAssetManifest,
   restoreBackup,
   backupDatabase,
   type BackupManifest,
@@ -459,25 +460,9 @@ export async function restoreLocalBackup(
     manifest = inspectBackup(snapshot),
     directory = snapshot + ".assets";
   const value = existsSync(resolve(directory, "manifest.json"))
-    ? z
-        .object({
-          format: z.literal(1),
-          snapshotSha256: z.string().regex(/^[a-f0-9]{64}$/),
-          items: z.array(
-            z.object({
-              id: z.uuid(),
-              path: z.string().regex(/^[a-f0-9-]{36}\.webp$/),
-              sha256: z.string().regex(/^[a-f0-9]{64}$/),
-              bytes: z.number().int().positive(),
-            }),
-          ),
-        })
-        .strict()
-        .parse(
-          JSON.parse(
-            await readFile(resolve(directory, "manifest.json"), "utf8"),
-          ),
-        )
+    ? localAssetManifest.parse(
+        JSON.parse(await readFile(resolve(directory, "manifest.json"), "utf8")),
+      )
     : { format: 1 as const, snapshotSha256: manifest.sha256, items: [] };
   if (value.snapshotSha256 !== manifest.sha256)
     throw new Error("BACKUP_ASSET_SNAPSHOT_MISMATCH");
