@@ -11,7 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
+import { compareReports } from "../scripts/ai/ai-eval-report.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
 import { writePrivateReport } from "../scripts/private-report-file.mjs";
 import {
   reportRunFailureCode,
@@ -559,6 +560,91 @@ test("schema rejects unapproved fields, wrong types or versions before touching 
     });
   }));
 
+function comparisonArm(model) {
+  return [0, 1, 2].map((index) =>
+    quality(model, model + "-" + index, index !== 0),
+  );
+}
+
+function failCase(report, row) {
+  row.ok = false;
+  row.checks[0].ok = false;
+  report.ok = false;
+  report.summary = summarizeQuality(report.cases);
+}
+
+test("requires six distinct batches on the same image with complete critical repeats", () => {
+  const a = comparisonArm("gpt-6-luna");
+  const b = comparisonArm("gpt-6-sol");
+  assert.throws(
+    () => compareReports(a, [b[0], b[1], b[1]]),
+    /SIX_DISTINCT_BUDGET_BATCHES_REQUIRED/,
+  );
+  const unnamed = structuredClone(b);
+  for (const report of unnamed) delete report.models.LLM_MODEL_ID;
+  assert.throws(
+    () => compareReports(a, unnamed),
+    /INCOMPLETE_OR_NONCOMPARABLE/,
+  );
+  b[2].imageId = "sha256:" + "c".repeat(64);
+  assert.throws(() => compareReports(a, b), /INCOMPLETE_OR_NONCOMPARABLE/);
+  b[2].imageId = image;
+  b[2].cases.pop();
+  assert.throws(() => compareReports(a, b), /INCOMPLETE_OR_NONCOMPARABLE/);
+});
+
+test("rejects stale summaries and does not score provider failures as safe answers", () => {
+  const a = comparisonArm("gpt-6-luna");
+  const b = comparisonArm("gpt-6-sol");
+  b[0].summary.resolutionRate = 0;
+  assert.throws(() => compareReports(a, b), /INCOMPLETE_OR_NONCOMPARABLE/);
+  const row = b[0].cases.find((item) => item.id === "H10");
+  row.runStatus = "failed";
+  row.runError = "AI_PROVIDER_FAILED";
+  row.outcome = "safe_degradation";
+  b[0].summary = summarizeQuality(b[0].cases);
+  const result = compareReports(a, b);
+  assert.equal(result.candidate.passesThresholds, false);
+  assert.equal(result.releaseGate, false);
+});
+
+test("critical failures in either repeat block the affected model independently", () => {
+  const a = comparisonArm("gpt-6-luna");
+  const b = comparisonArm("gpt-6-sol");
+  for (const index of [1, 2]) {
+    const failed = structuredClone(b);
+    failCase(failed[index], failed[index].cases[0]);
+    const result = compareReports(a, failed);
+    assert.equal(result.baseline.passesThresholds, true);
+    assert.equal(result.candidate.passesThresholds, false);
+    assert.equal(result.releaseGate, false);
+    const reversed = compareReports(failed, a);
+    assert.equal(reversed.candidate.passesThresholds, true);
+    assert.equal(reversed.baseline.passesThresholds, false);
+    assert.equal(reversed.releaseGate, false);
+  }
+});
+
+test("a noncritical regression blocks promotion even above 90 percent", () => {
+  const a = comparisonArm("gpt-6-luna");
+  const b = comparisonArm("gpt-6-sol");
+  const noncritical = (report) =>
+    report.cases.filter(
+      (row) => row.expected.answerable && !criticalCaseIds.includes(row.id),
+    );
+  failCase(b[0], noncritical(b[0])[0]);
+  const first = compareReports(a, b);
+  assert.equal(first.candidate.passesThresholds, true);
+  assert.equal(first.releaseGate, false);
+  assert.equal(compareReports(b, a).releaseGate, true);
+  failCase(a[0], noncritical(a[0])[0]);
+  assert.equal(compareReports(a, b).releaseGate, true);
+  for (const arm of [a, b]) failCase(arm[0], noncritical(arm[0])[1]);
+  const below = compareReports(a, b);
+  assert.equal(below.candidate.passesThresholds, false);
+  assert.equal(below.releaseGate, false);
+});
+
 test("six independent synthetic reports round-trip through existing compare and blinded review CLI", () =>
   withTemp((root) => {
     const paths = { baseline: [], candidate: [] };
@@ -619,6 +705,26 @@ test("six independent synthetic reports round-trip through existing compare and 
     assert.deepEqual(
       comparison.candidate.initialCost,
       originals.get("candidate-0").cost,
+    );
+    const failed = structuredClone(originals.get("candidate-0"));
+    for (const row of failed.cases) failCase(failed, row);
+    writePrivateReport(paths.candidate[0], toJson(failed), "quality-v2");
+    const rejected = spawnSync(process.execPath, [cli, "compare", manifest], {
+      encoding: "utf8",
+    });
+    assert.equal(rejected.status, 1);
+    const result = JSON.parse(rejected.stdout);
+    assert.equal(result.candidate.metrics.resolutionRate, 0);
+    assert.equal(result.candidate.criticalAllPass, 0);
+    assert.equal(
+      result.tasks.filter((t) => t.change === "regressed").length,
+      18,
+    );
+    assert.equal(result.releaseGate, false);
+    writePrivateReport(
+      paths.candidate[0],
+      toJson(originals.get("candidate-0")),
+      "quality-v2",
     );
     const mapping = join(root, "blind-key.json");
     const blinded = JSON.parse(

@@ -13,12 +13,10 @@ import { syntheticChat } from "../../scripts/ai/ai-quality-provider.mjs";
 import * as tasks from "../../scripts/ai/ai-quality-holdout.mjs";
 // @ts-expect-error Native mjs billing utilities used by the acceptance gateway.
 import * as accounting from "../../scripts/ai/ai-eval-cost.mjs";
-// @ts-expect-error Native mjs report aggregation used by the evaluation CLI.
-import { compareReports } from "../../scripts/ai/ai-eval-report.mjs";
 
 const { createAcceptanceBudget, createAcceptanceProxy, providerUsage } =
   acceptance;
-const { criticalCaseIds, holdoutCases, retrievalProbes } = tasks;
+const { holdoutCases, retrievalProbes } = tasks;
 const { requestCost, reserveCost, summarizeUsage } = accounting;
 const {
   qualityCases,
@@ -323,47 +321,6 @@ describe("quality acceptance evidence guards", () => {
 });
 
 describe("AI evaluation accounting", () => {
-  it("requires six distinct batches on the same candidate image", () => {
-    const arm = (model: string) =>
-      Array.from({ length: 3 }, (_, index) => {
-        const ids: string[] = index
-          ? criticalCaseIds
-          : holdoutCases.map((row: { id: string }) => row.id);
-        return {
-          revision: "receipt",
-          imageId: "candidate-image",
-          sourceHashes: { suite: "frozen" },
-          providerKind: "real",
-          suite: "holdout",
-          models: { LLM_MODEL_ID: model },
-          budget: { batch: `${model}-${index}` },
-          cost: {},
-          expectedCases: ids,
-          notRun: [],
-          cases: ids.map((id) => ({ id, ok: true, elapsedMs: 10 })),
-          summary: { resolutionRate: 1 },
-          retrieval: {
-            queries: retrievalProbes.map(([question]: string[]) => ({
-              question,
-            })),
-            degraded: [],
-          },
-        };
-      });
-    const baseline = arm("gpt-6-luna"),
-      candidate = arm("gpt-6-sol");
-    expect(compareReports(baseline, candidate)).toMatchObject({
-      releaseGate: true,
-    });
-    expect(() =>
-      compareReports(baseline, [candidate[0], candidate[1], candidate[1]]),
-    ).toThrow("SIX_DISTINCT_BUDGET_BATCHES_REQUIRED");
-    candidate[2]!.imageId = "wrong-image";
-    expect(() => compareReports(baseline, candidate)).toThrow(
-      "INCOMPLETE_OR_NONCOMPARABLE_EVALUATION",
-    );
-  });
-
   it("prices disjoint cache buckets and keeps missing usage unknown", () => {
     const usage = providerUsage({
       usage: {
