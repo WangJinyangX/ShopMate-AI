@@ -189,3 +189,51 @@ test("结算展示跨仓包裹，管理员分别发货，顾客逐包确认收�
     page.getByRole("heading", { name: "包裹 2 · 已发货" }),
   ).toBeVisible();
 });
+
+test("按筛选结果创建调拨，不提交已隐藏的规格", async ({ page }) => {
+  test.skip(
+    !!process.env.PLAYWRIGHT_BASE_URL &&
+      process.env.E2E_MUTATIONS_ALLOWED !== "1",
+    "本流程仅对隔离数据执行",
+  );
+  await post(page, "/api/auth/login", {
+    role: "admin",
+    username: "admin",
+    password: TEST_ADMIN_PASSWORD,
+  });
+  const second = await action<Warehouse>(page, "saveWarehouse", {
+    name: `隔离调拨仓-${randomUUID().slice(0, 6)}`,
+    priority: 10,
+    provinces: [],
+    acceptsOrders: false,
+  });
+  await page.goto("/admin/warehouses");
+  await expect(page.getByRole("heading", { name: "多仓履约" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新增仓库" })).toBeVisible();
+  const filter = page.getByLabel("筛选库存");
+  await filter.fill("p01-s1");
+  await page
+    .getByRole("spinbutton", { name: /^调拨 / })
+    .first()
+    .fill("1");
+  await page.getByText("选择调拨目的仓", { exact: true }).click();
+  await page.getByRole("option", { name: second.name }).click();
+  const create = page.getByRole("button", { name: "创建调拨" });
+  await expect(create).toBeEnabled();
+  await filter.fill("p01-s2");
+  await expect(create).toBeDisabled();
+  await page
+    .getByRole("spinbutton", { name: /^调拨 / })
+    .first()
+    .fill("1");
+  const response = page.waitForResponse("**/api/actions/createStockTransfer");
+  await create.click();
+  const transfer = await response;
+  expect(transfer.ok()).toBe(true);
+  expect(transfer.request().postDataJSON().args[2]).toEqual([
+    { productId: "p01", skuId: "p01-s2", quantity: 1 },
+  ]);
+
+  const { result } = await transfer.json();
+  await action(page, "cancelStockTransfer", result.id, result.version);
+});

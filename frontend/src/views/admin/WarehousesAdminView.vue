@@ -170,12 +170,8 @@ async function saveCount() {
 }
 async function createTransfer() {
   await run(async () => {
-    const lines = data.value.stocks
-      .filter(
-        (stock) =>
-          stock.warehouseId === warehouseId.value &&
-          transferQuantities[stock.id]! > 0,
-      )
+    const lines = stocks.value
+      .filter((stock) => transferQuantities[stock.id]! > 0)
       .map((stock) => ({
         productId: stock.productId,
         skuId: stock.skuId,
@@ -329,6 +325,9 @@ async function saveReceipt() {
         </template></el-table-column
       >
     </el-table>
+    <p v-if="current">
+      仅调拨当前筛选结果中已填写数量的规格，创建成功后清空全部调拨输入。
+    </p>
     <div v-if="current" class="admin-toolbar">
       <el-select
         v-model="target"
@@ -346,7 +345,12 @@ async function saveReceipt() {
       </el-select>
       <el-button
         type="primary"
-        :disabled="busy || !target || target === warehouseId"
+        :disabled="
+          busy ||
+          !target ||
+          target === warehouseId ||
+          !stocks.some((stock) => transferQuantities[stock.id]! > 0)
+        "
         @click="createTransfer"
         >创建调拨</el-button
       >
