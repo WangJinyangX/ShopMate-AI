@@ -103,6 +103,21 @@ def sha256(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def record_package(origins, package):
+    # One APKBUILD can assign different licenses to its subpackages.
+    packages = origins.setdefault((package["o"], package["c"]), {})
+    key = (package["P"], package["V"])
+    if packages.setdefault(key, package["L"]) != package["L"]:
+        raise ValueError("Conflicting Alpine package license")
+
+
+def package_index(packages):
+    return [
+        {"name": name, "version": version, "license": license_id}
+        for (name, version), license_id in sorted(packages.items())
+    ]
+
+
 def apk_packages(text):
     return [
         fields
@@ -178,7 +193,7 @@ def collect(
                     if package["o"] == "nginx" and "c" not in package:
                         nginx_versions.add(package["V"].split("-r", 1)[0])
                     else:
-                        origins[(package["o"], package["c"])] = package
+                        record_package(origins, package)
                 (output / f"apk-{digest[7:]}.json").write_text(
                     json.dumps(packages, indent=2) + "\n"
                 )
@@ -245,7 +260,7 @@ def collect(
         "/usr/bin/pdftoppm",
     }:
         raise ValueError("Unexpected copied PDF utility set")
-    origins[(copied[0]["o"], copied[0]["c"])] = copied[0]
+    record_package(origins, copied[0])
     manifest["copiedPdfUtilities"] = {
         "package": copied[0],
         "sha256sums": binary_sums.splitlines(),
@@ -285,7 +300,7 @@ def collect(
         ],
         check=True,
     )
-    for (origin, commit), package in sorted(origins.items()):
+    for (origin, commit), packages in sorted(origins.items()):
         print(f"Collecting Alpine source: {origin}@{commit}", flush=True)
         if not re.fullmatch(r"[a-zA-Z0-9+_.-]+", origin) or not re.fullmatch(
             r"[a-f0-9]{40}", commit
@@ -328,7 +343,7 @@ def collect(
                 "commit": commit,
                 "recipe": recipe,
                 "directory": target.name,
-                "license": package["L"],
+                "packages": package_index(packages),
             }
         )
 

@@ -29,7 +29,7 @@ docker compose ps
 
 每个容器发布版本的 Release 附带 `container-sources-vX.Y.Z.tar.gz` 和 `SHA256SUMS`，提供：
 
-- API/Web 实际层中出现的 Alpine 包名、版本、许可、来源和构建提交，包括后续升级覆盖的记录；每个层的解压摘要均与受测配置逐项核对。另保留官方镜像早期层中 npm/Yarn 的包声明和原有许可，以及从构建阶段复制的三个 PDF 工具的包来源及文件摘要。
+- API/Web 实际层中出现的 Alpine 包名、版本、许可、来源和构建提交，包括后续升级覆盖的记录。每个层的解压摘要均与受测配置逐项核对。自 v0.3.3 起，`manifest.json` 的 `alpineSources[].packages` 按包名和版本列出各子包的许可。逐层 `apk-<层摘要>.json` 的 `P`、`V` 和 `L` 保留原始声明，旧版清单中的单个 `license` 不能代表同一配方的全部子包。另保留官方镜像早期层中 npm/Yarn 的包声明和原有许可，以及从构建阶段复制的三个 PDF 工具的包来源及文件摘要。
 - 各 Alpine 包对应提交的 APKBUILD、补丁和安装脚本，以及由官方 `abuild fetch verify` 下载并校验的源文件；包括 GCC Runtime Library Exception 等上游文件。
 - 实际 Node.js 版本的源码及完整许可；源码须与 Node 官方同版本校验清单的唯一 SHA-256 条目匹配。历史 npm 工具在实际层中识别到已核实的缺文件版本时，附原上游声明、精确提交和经校验的许可补件；规范许可证与作者原署名分别标明，缺失的上游版权正文不会自行补写。Nginx 对应版本源码及许可。
 - 实际 sharp-libvips 版本的上游构建脚本、平台配置、全部组件源码、补丁及第三方通知；组件版本与镜像内 `versions.json` 逐项匹配。

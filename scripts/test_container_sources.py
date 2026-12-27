@@ -19,6 +19,33 @@ spec.loader.exec_module(sources)
 
 
 class ContainerSourceTests(unittest.TestCase):
+    def test_recipe_keeps_distinct_package_licenses_across_layers(self):
+        origins = {}
+        base = dict(o="musl", c="a" * 40, P="musl", V="1-r0", L="MIT")
+        tools = dict(base, P="musl-utils", L="MIT AND BSD-2-Clause")
+        for package in (
+            tools,
+            base,
+            tools,
+            dict(base, V="1-r1"),
+            dict(base, c="b" * 40),
+        ):
+            sources.record_package(origins, package)
+        self.assertEqual(
+            sources.package_index(origins[("musl", "a" * 40)]),
+            [
+                dict(name="musl", version="1-r0", license="MIT"),
+                dict(name="musl", version="1-r1", license="MIT"),
+                dict(name="musl-utils", version="1-r0", license="MIT AND BSD-2-Clause"),
+            ],
+        )
+        self.assertEqual(
+            sources.package_index(origins[("musl", "b" * 40)]),
+            [dict(name="musl", version="1-r0", license="MIT")],
+        )
+        with self.assertRaisesRegex(ValueError, "Conflicting Alpine package license"):
+            sources.record_package(origins, dict(base, L="GPL-3.0-only"))
+
     @patch("time.sleep")
     def test_source_overload_is_bounded_and_never_bypasses_validation(self, sleep):
         url = "https://example.org/source.tar"
