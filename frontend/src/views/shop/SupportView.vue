@@ -402,6 +402,7 @@ watch(
     if (list) list.scrollTop = list.scrollHeight;
   },
 );
+const creatingForSend = ref(false);
 async function send() {
   const content = text.value.trim();
   if (!content || generating.value || busy.value) return;
@@ -412,7 +413,13 @@ async function send() {
     }
     const owner = capture();
     const oldDraft = text.value;
-    const created = await start();
+    creatingForSend.value = true;
+    let created;
+    try {
+      created = await start();
+    } finally {
+      creatingForSend.value = false;
+    }
     if (
       !created ||
       !alive ||
@@ -900,6 +907,7 @@ async function send() {
           <label class="sr-only" for="chat-message">输入咨询内容</label
           ><textarea
             id="chat-message"
+            :readonly="creatingForSend"
             :aria-describedby="
               aiEnabled && (!conversation || conversation.status === 'bot')
                 ? 'support-provider-notice'
