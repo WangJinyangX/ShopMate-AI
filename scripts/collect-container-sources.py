@@ -15,8 +15,10 @@ from pathlib import Path
 
 from container_layers import inspect_images
 from container_candidate import verify
-from historical_tool_licenses import supplement
+from historical_tool_licenses import KNOWN, RAW, supplement
 from sharp_source_archive import TREE_URL, download_sharp_source
+
+NOTICE_URLS = {url for _, _, files, _ in KNOWN.values() for _, url, _ in files}
 
 
 def run(*args):
@@ -45,14 +47,26 @@ def download(url, target):
         r"https://patch-diff\.githubusercontent\.com/raw/([\w.-]+/[\w.-]+)/pull/(\d+)\.patch",
         url,
     )
-    if pull_patch:
+    github_file = url in NOTICE_URLS or re.fullmatch(
+        re.escape(RAW)
+        + r"lovell/sharp-libvips/v\d+\.\d+\.\d+/(versions\.properties|build/posix\.sh|THIRD-PARTY-NOTICES\.md|LICENSE)",
+        url,
+    )
+    if github_file:
+        # Request the same pinned bytes directly through the Contents API.
+        owner, repo, ref, path = url.removeprefix(RAW).split("/", 3)
+        location = (
+            f"https://api.github.com/repos/{owner}/{repo}/contents/{path}?ref={ref}"
+        )
+        headers["Accept"] = "application/vnd.github.raw+json"
+    elif pull_patch:
         repo, number = pull_patch.groups()
         location = f"https://api.github.com/repos/{repo}/pulls/{number}"
         headers["Accept"] = "application/vnd.github.v3.patch"
     request = urllib.request.Request(location, headers=headers)
     # Shared runners can exhaust the anonymous API quota. Never forward this
     # read-only token to redirected downloads or other upstream hosts.
-    if (pull_patch or url == TREE_URL) and (
+    if (github_file or pull_patch or url == TREE_URL) and (
         token := os.environ.get("SHOPMATE_PATCH_TOKEN")
     ):
         request.add_unredirected_header("Authorization", f"Bearer {token}")

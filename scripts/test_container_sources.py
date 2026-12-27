@@ -109,6 +109,40 @@ class ContainerSourceTests(unittest.TestCase):
                 self.assertNotIn("Authorization", sent.headers)
 
     @patch.dict(os.environ, {"SHOPMATE_PATCH_TOKEN": "test-only"})
+    def test_pinned_licenses_and_sharp_inputs_use_raw_contents(self):
+        sharp = "https://raw.githubusercontent.com/lovell/sharp-libvips/v1.2.3/build/posix.sh"
+        with tempfile.TemporaryDirectory() as directory:
+            for url in [
+                *sources.NOTICE_URLS,
+                sharp,
+                sharp + "?other=1",
+                sharp.replace("v1.2.3", "main"),
+            ]:
+                response = io.BytesIO(b"raw file")
+                response.headers = Message()
+                with patch("urllib.request.urlopen", return_value=response) as request:
+                    path = Path(directory) / "source"
+                    receipt = sources.download(url, path)
+                sent = request.call_args.args[0]
+                self.assertEqual(receipt["url"], url)
+                self.assertEqual(path.read_bytes(), b"raw file")
+                self.assertNotIn("Authorization", sent.headers)
+                if url in sources.NOTICE_URLS or url == sharp:
+                    owner, repo, ref, filename = url.split("/", 6)[3:]
+                    expected = f"https://api.github.com/repos/{owner}/{repo}/contents/{filename}?ref={ref}"
+                    self.assertEqual(sent.full_url, expected)
+                    self.assertEqual(receipt["resolvedUrl"], expected)
+                    self.assertEqual(
+                        sent.get_header("Accept"), "application/vnd.github.raw+json"
+                    )
+                    self.assertEqual(
+                        sent.get_header("Authorization"), "Bearer test-only"
+                    )
+                else:
+                    self.assertEqual(sent.full_url, url)
+                    self.assertIsNone(sent.get_header("Authorization"))
+
+    @patch.dict(os.environ, {"SHOPMATE_PATCH_TOKEN": "test-only"})
     def test_normal_download_has_no_github_authorization(self):
         response = io.BytesIO(b"public")
         response.headers = Message()
