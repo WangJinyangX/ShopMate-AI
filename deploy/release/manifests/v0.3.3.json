@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "repository": "WangJinyangX/ShopMate-AI",
+  "version": "v0.3.3",
+  "sourceRevision": "1c148993c56a9317a4889684e682326cf1f768cf",
+  "sourceTree": "58b5b787a64dfc1b1eaac279dde9c6c9780c6313",
+  "validationRun": 52082046832,
+  "codeqlRun": 52082046817,
+  "artifacts": {
+    "sources": {
+      "name": "container-sources-v0.3.3.tar.gz",
+      "bytes": 759200509,
+      "sha256": "e49425baf3c8910de92c1696569443833d3bb97d803089e67ea7cb65a8b5fb08"
+    },
+    "checksums": {
+      "name": "SHA256SUMS",
+      "bytes": 98,
+      "sha256": "a9974ae861077413122d7ec9b97e070b7926460a4e4f305060548b43fad1d8a0"
+    },
+    "receipt": {
+      "name": "validated-runtime.json",
+      "bytes": 4126,
+      "sha256": "61abcc7cc0df359cb99d7652a9764ade408ec90b879f06a889492a39bbb12659"
+    },
+    "runtime": {
+      "name": "validated-images-v0.3.3.tar.gz",
+      "bytes": 188881469,
+      "sha256": "4a23a9acd21507d72b8b4e0bf803d29899a934cb442abfe30999b690001f5f6d"
+    }
+  },
+  "candidateArchiveSha256": "sha256:c8f57d344c4d1a0b91646e9506c3bb6d67fc2fa8d82bd62f35254ece2da081d6",
+  "candidateArchiveBytes": 189440000,
+  "images": {
+    "api": {
+      "configDigest": "sha256:e4718bd48eae4cd9d7df28087d3541975320d38c743c7a2bf85cb016cd4b95c8",
+      "runtimeConfigFingerprint": "sha256:e201042b7bffa61e0de2cd05e2a1ff50306d1efde2da55d4445aa158de4ed844",
+      "orderedDiffIDs": [
+        "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+        "sha256:cb540e45c2e50b1fc73164c6cd17239f87ae803f1e001e0494e2fa9eb90cbd8d",
+        "sha256:b4e5ae444e1da0b8c5fd0ff3893ac468322d35c57300012877997e15af6644a2",
+        "sha256:d9f34054bd2861ec76568b74a9673fbd94a817c25d81bffeaa54f5f1d384f204",
+        "sha256:c753d347f7d4ceebd389e02319cbf5f4a3f4f0b1b3e4167cbbea1a5de2db78fd",
+        "sha256:81925cc1f526864d8aa9538063c13890224cb15f575acb7c23bc63f7465717ce",
+        "sha256:86e1f5270382cdbe825b01b4a6032c0d0d50aa6446df91d24ce634adc06405bd",
+        "sha256:ba585b8c934b8ec1fd7c61cf47084692b8109338c99389f32f0dabb0f7565174",
+        "sha256:5ed389a8d04cddfbf7cdb75d28b56a9429787c763706b7aa4d4d26fbcf507a06",
+        "sha256:95efaa77e71f4f6e2c5b379e4162964728333912bdd5036d4b41851a84dc213c",
+        "sha256:ab27f22cca419036924e1d43a677c2e7a59a1ffda663c456ca40f90a4a2e0c2f",
+        "sha256:0ee290c610bbbbeba6cb725fbf3200fce3e873df2dc0bbd08490b7577aea11fe",
+        "sha256:342a8a901a5cfc33cb115be795813943b8ae8c910a0ee4243f9994d15382e08b",
+        "sha256:9267fdf8754cfb6865f7c86eb77a074755d8174ef768bf13febab347e8c512a7",
+        "sha256:9038395b42916beadaf8bd7e728ffc766a34de253b213e56987bd52a0ddf4062",
+        "sha256:143ecaa87fac43ceb53b36795bf2ffd50595eadb376bec26803cfc8b90bd66e9",
+        "sha256:9138ce43470f0b30f74fff79ea401be5fd622e48d0767252dfc1035e657327da"
+      ]
+    },
+    "web": {
+      "configDigest": "sha256:448530ab74f0ab1a742c75278df197bae9dce03fbb1c10d2870c13ffdf47b740",
+      "runtimeConfigFingerprint": "sha256:d9d758f402980c7e48023b33631815a12977718a2998ef9ed0d8144fce5394f3",
+      "orderedDiffIDs": [
+        "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+        "sha256:7afe5194397259cd3aa9936415667f54c125e28a64fd17dd59d1ea4663fa5d97",
+        "sha256:fb4eeab0813d51496dc1bcfaf898de32864527993a44e2f1fba9b23d5a6cb00b",
+        "sha256:e5f074e6c5f71d390809b84370187f0ecccd557344e4b92769f1f2b9a7cf80a3",
+        "sha256:0adef21feb58d084d08edc797e7cebdb9f88b17657086e500035c25035241db4",
+        "sha256:182e0545671103b1b3f6655386efb7a83414b78a2c381b049590e703fcece80e",
+        "sha256:e9e58b736279395d00047bd82467e0323edc99e5e7bea9be8f1aa65172d07b2b",
+        "sha256:98541237ff27be1f716cae2f91161d1432544440fefb6d15f221b9e50d1c71b6",
+        "sha256:c2eaf5fe7d8efa9402e0420f8fced0bbc64bf776e22789e35e86de38beebbe55",
+        "sha256:7c4f233ddd9bb0397f407e3a4b9110c382db2bce67bce534619bc249a5256a1b",
+        "sha256:7be47afac35ca98070bd5a9357759cca93cad0873599c8be93387dc638299514",
+        "sha256:5481b8ee85532d5fdf3fd572196ebf592a6f71fe873498993e33283cd3a2dc2d",
+        "sha256:fc42a0b12209f7aedf59d897c9d8d606b1875a3bc1e22ad321ac56e5c308ab55"
+      ]
+    }
+  },
+  "review": {
+    "sourceComplete": true,
+    "actualCandidateVerified": true,
+    "independentReview": true,
+    "businessVerified": true,
+    "aiVerified": true,
+    "recoveryVerified": true,
+    "acceptanceReceiptSha256": "4702f4b2b8f63bec53864af891d361c881f73a63658757449947c6b4bdaf5883"
+  }
+}
