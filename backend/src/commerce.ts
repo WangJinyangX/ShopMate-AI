@@ -2,6 +2,7 @@ import type { ShopApi } from "../../shared/domain/api";
 import type { DatabaseSync } from "node:sqlite";
 import {
   isActiveAfterSale,
+  isParcelRefunded,
   type Database,
   type Order,
   type AfterSale,
@@ -455,6 +456,16 @@ export const commerceApi: Pick<
           ? order.parcels.filter((entry) => entry.id === parcelId)
           : order.parcels;
         requireThat(parcels.length > 0, "订单中没有该包裹");
+        const outstanding = parcels.filter(
+          (parcel) =>
+            !parcel.receivedAt &&
+            !isParcelRefunded(parcel, order.id, db.afterSales),
+        );
+        if (!outstanding.length) {
+          // Older orders can still be shipped after the final outstanding parcel was refunded.
+          if (order.status === "shipped") updateFulfillmentStatus(db, order);
+          return;
+        }
         const blocked = new Set(
           db.afterSales
             .filter(
@@ -467,14 +478,11 @@ export const commerceApi: Pick<
             .map((line) => line.parcelId),
         );
         requireThat(
-          parcels.every(
-            (parcel) => parcel.receivedAt || !blocked.has(parcel.id),
-          ),
+          outstanding.every((parcel) => !blocked.has(parcel.id)),
           "包裹售后处理中，不能确认收货",
         );
-        if (parcels.every((parcel) => parcel.receivedAt)) return;
         const at = now();
-        for (const parcel of parcels) parcel.receivedAt ??= at;
+        for (const parcel of outstanding) parcel.receivedAt = at;
         updateFulfillmentStatus(db, order);
         addEvent(order, "received", "user");
         return;

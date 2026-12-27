@@ -1,5 +1,6 @@
 import {
   isActiveAfterSale,
+  isParcelRefunded,
   type AfterSale,
   type AfterSaleLine,
   type Database,
@@ -100,7 +101,13 @@ export function updateFulfillmentStatus(db: Database, order: Order) {
     (allocation) => openAllocation(order, allocation) > 0,
   );
   order.status = hasPending ? "paid" : "shipped";
-  if (!hasPending && order.parcels.every((parcel) => parcel.receivedAt)) {
+  if (
+    !hasPending &&
+    order.parcels.every(
+      (parcel) =>
+        parcel.receivedAt || isParcelRefunded(parcel, order.id, db.afterSales),
+    )
+  ) {
     order.status = "completed";
     order.completedAt ??= now();
     syncOrderPoints(db, order);

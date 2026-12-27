@@ -12,7 +12,7 @@ type Shipment = {
   trace: { data?: { time: string; context: string }[] };
 };
 const items = ref<Shipment[]>([]),
-  enabled = ref(false),
+  enabled = ref<boolean | null>(null),
   busy = ref(false),
   error = ref("");
 async function load() {
@@ -47,7 +47,7 @@ onMounted(() => {
 <template>
   <section aria-label="物流轨迹">
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="!enabled" class="secondary">
+    <p v-if="enabled === false" class="secondary">
       商家尚未启用在线轨迹查询，请按运单信息联系承运商。
     </p>
     <article v-for="item in items" :key="item.id">

@@ -257,6 +257,69 @@ describe("new commerce reliability policies", () => {
         .reduce((n, l) => n + l.amount, 0),
     ).toBe(own(id).total);
   });
+  it.each([true, false])(
+    "settles remaining goods once when one entire parcel is returned (refund first: %s)",
+    async (refundFirst) => {
+      const id = await order(2);
+      await api.payOrder(id);
+      const allocation = own(id).allocations![0]!;
+      for (const tracking of ["PARCEL-A", "PARCEL-B"])
+        await api.shipParcel(id, {
+          warehouseId: allocation.warehouseId,
+          carrier: "物流",
+          tracking,
+          lines: [{ allocationId: allocation.id, quantity: 1 }],
+        });
+      const kept = own(id).parcels![1]!;
+      if (refundFirst) await refund(id, 1, true);
+      else await api.confirmOrder(id, kept.id);
+      expect(own(id).status).toBe("shipped");
+      if (refundFirst) await api.confirmOrder(id);
+      else await refund(id, 1, true);
+      expect(own(id).status).toBe("completed");
+      await api.confirmOrder(id);
+      expect(own(id).parcels![0]!.receivedAt).toBeUndefined();
+      expect(own(id).parcels![1]!.receivedAt).toBeTruthy();
+      expect(own(id).refundedAmount).toBe(39900);
+      expect(db().pointsEntries!.filter((p) => p.orderId === id)).toEqual([
+        expect.objectContaining({ delta: 399 }),
+      ]);
+    },
+  );
+  it("settles a previously stranded shipment without recording a false receipt", async () => {
+    const id = await order(2);
+    await api.payOrder(id);
+    const allocation = own(id).allocations![0]!;
+    for (const tracking of ["OLD-A", "OLD-B"])
+      await api.shipParcel(id, {
+        warehouseId: allocation.warehouseId,
+        carrier: "物流",
+        tracking,
+        lines: [{ allocationId: allocation.id, quantity: 1 }],
+      });
+    await refund(id, 1, true);
+    change((d) => {
+      const legacy = d.orders.find((o) => o.id === id)!;
+      legacy.parcels![1]!.receivedAt = new Date().toISOString();
+    });
+    await api.confirmOrder(id);
+    await api.confirmOrder(id);
+    expect(own(id).status).toBe("completed");
+    expect(own(id).parcels![0]!.receivedAt).toBeUndefined();
+    expect(own(id).pointsAwarded).toBe(399);
+  });
+
+  it("still requires receipt for the remaining item in a partially returned parcel", async () => {
+    const id = await order(2);
+    await api.payOrder(id);
+    await api.shipOrder(id, "物流", "PARCEL-A");
+    await refund(id, 1, true);
+    expect(own(id).status).toBe("shipped");
+    await api.confirmOrder(id);
+    expect(own(id).status).toBe("completed");
+    expect(own(id).parcels![0]!.receivedAt).toBeTruthy();
+  });
+
   it("earns points once on remaining goods and returns stay quarantined independently of refund", async () => {
     const id = await order(3);
     await api.payOrder(id);

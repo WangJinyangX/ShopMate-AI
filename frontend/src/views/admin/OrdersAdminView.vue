@@ -10,6 +10,7 @@ import {
   orderLabels,
   afterSaleLabels,
   isActiveAfterSale,
+  isParcelRefunded,
   money,
   dateTime,
 } from "../../domain/types";
@@ -547,7 +548,14 @@ async function submitReassignment() {
       </div>
       <p v-for="parcel in selected.parcels ?? []" :key="parcel.id">
         {{ warehouseName(parcel.warehouseId) }} · {{ parcel.carrier }}
-        {{ parcel.tracking }} · {{ parcel.receivedAt ? "已收货" : "已发货" }}
+        {{ parcel.tracking }} ·
+        {{
+          isParcelRefunded(parcel, selected.id, shop.db.afterSales)
+            ? "已退款"
+            : parcel.receivedAt
+              ? "已收货"
+              : "已发货"
+        }}
       </p>
     </section>
     <section
@@ -562,7 +570,13 @@ async function submitReassignment() {
         包裹 {{ index + 1 }} ·
         {{ parcel.lines.reduce((sum, line) => sum + line.quantity, 0) }} 件 ·
         {{ dateTime(parcel.shippedAt) }} ·
-        {{ parcel.receivedAt ? "已收货" : "已发货" }}
+        {{
+          isParcelRefunded(parcel, selected.id, shop.db.afterSales)
+            ? "已退款"
+            : parcel.receivedAt
+              ? "已收货"
+              : "已发货"
+        }}
       </p>
     </section>
     <template #footer
