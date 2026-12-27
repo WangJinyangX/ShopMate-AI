@@ -36,6 +36,20 @@ class ContainerSourceTests(unittest.TestCase):
                     self.assertEqual(sleep.call_count, attempts - 1)
                     self.assertFalse(target.exists())
             response = io.BytesIO(b"source")
+            response.headers = {"Content-Length": "6"}
+            with patch(
+                "urllib.request.urlopen",
+                side_effect=[
+                    HTTPError(url, 503, "busy", {}, None),
+                    HTTPError(url, 503, "busy", {}, None),
+                    response,
+                ],
+            ):
+                receipt = sources.download(url, target)
+                self.assertEqual(
+                    receipt["sha256"], hashlib.sha256(b"source").hexdigest()
+                )
+            response = io.BytesIO(b"source")
             response.headers = {"Content-Length": "7"}
             with patch(
                 "urllib.request.urlopen",

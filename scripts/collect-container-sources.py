@@ -25,15 +25,16 @@ def run(*args):
 
 def open_source(request):
     """Retry a busy source mirror only before any response bytes are consumed."""
-    for delay in (2, 8, None):
+    for delay in (2, 8):
         try:
             return urllib.request.urlopen(request, timeout=120)
         except urllib.error.HTTPError as error:
-            if error.code != 503 or delay is None:
+            if error.code != 503:
                 raise
             error.close()
             print(f"Source server busy (503): {request.host}, retrying in {delay}s")
             time.sleep(delay)
+    return urllib.request.urlopen(request, timeout=120)
 
 
 def download(url, target):
