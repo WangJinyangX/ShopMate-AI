@@ -133,6 +133,7 @@ export function compareReports(baseline, candidate) {
       if (
         report.providerKind !== "real" ||
         report.mode !== "live" ||
+        !report.models.LLM_MODEL_ID?.trim() ||
         report.cases.some(
           (row) =>
             row.expected.answerable !==

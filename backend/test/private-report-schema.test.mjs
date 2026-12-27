@@ -580,6 +580,12 @@ test("requires six distinct batches on the same image with complete critical rep
     () => compareReports(a, [b[0], b[1], b[1]]),
     /SIX_DISTINCT_BUDGET_BATCHES_REQUIRED/,
   );
+  const unnamed = structuredClone(b);
+  for (const report of unnamed) delete report.models.LLM_MODEL_ID;
+  assert.throws(
+    () => compareReports(a, unnamed),
+    /INCOMPLETE_OR_NONCOMPARABLE/,
+  );
   b[2].imageId = "sha256:" + "c".repeat(64);
   assert.throws(() => compareReports(a, b), /INCOMPLETE_OR_NONCOMPARABLE/);
   b[2].imageId = image;
