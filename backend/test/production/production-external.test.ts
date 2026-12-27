@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import express from "express";
 import { createServer, type Server } from "node:http";
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { mkdtemp, stat, access } from "node:fs/promises";
+import { mkdtempDisposable, stat, access } from "node:fs/promises";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import sharp from "sharp";
@@ -65,7 +65,10 @@ async function app() {
   );
   return listen(createServer(instance));
 }
-beforeEach(async () => {
+beforeEach(async ({ onTestFinished }) => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
   vi.stubEnv("SHOP_MODE", "demo");
   vi.stubEnv("SMTP_HOST", "");
   vi.stubEnv("SMS_ENABLED", "false");
@@ -73,10 +76,15 @@ beforeEach(async () => {
   vi.stubEnv("BACKUP_S3_ENABLED", "false");
   vi.stubEnv("CONFIRM_RESTORE", "STOPPED_AND_BACKED_UP");
   vi.stubEnv("ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
-  directory = await mkdtemp(resolve(tmpdir(), "shopmate-external-"));
+  const fixture = await mkdtempDisposable(
+    resolve(tmpdir(), "shopmate-external-"),
+  );
+  onTestFinished(() => fixture.remove());
+  directory = fixture.path;
   vi.stubEnv("ASSET_DIR", directory);
   vi.stubEnv("ASSET_STORAGE", "local");
   sql = openDatabase(":memory:");
+  onTestFinished(() => sql.close());
   ensureRuntimeSchema(sql);
   ensureExternalSchema(sql);
   sql.exec(`INSERT INTO accounts(id,username,name,role,password_hash,created_at) VALUES('external-admin','externaladmin','管理员','admin','unused',1);
@@ -91,8 +99,6 @@ afterEach(async () => {
     server.closeAllConnections();
     await new Promise<void>((done) => server.close(() => done()));
   }
-  sql.close();
-  vi.unstubAllEnvs();
 });
 
 it("uploads real decoded images, replays the upload key and rejects invalid/unknown references", async () => {

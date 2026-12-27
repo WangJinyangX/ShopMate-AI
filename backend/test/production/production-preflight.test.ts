@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -80,7 +80,10 @@ describe("production release preflight", () => {
   it("accepts an explicit release config while reporting that real services were not tested", () => {
     const env = settings();
     expect(validateProductionSettings(env)).toEqual([]);
-    const directory = mkdtempSync(join(tmpdir(), "shopmate-preflight-"));
+    using fixture = mkdtempDisposableSync(
+      join(tmpdir(), "shopmate-preflight-"),
+    );
+    const directory = fixture.path;
     const path = join(directory, "acceptance.env");
     writeFileSync(
       path,

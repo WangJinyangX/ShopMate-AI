@@ -17,7 +17,8 @@ if (
   throw new Error(
     "Explicit isolated acceptance URL is required; daily port18086 is forbidden",
   );
-if (duration < 1 || duration > 1800) throw new Error("Invalid duration");
+if (!Number.isFinite(duration) || duration < 1 || duration > 1800)
+  throw new Error("Invalid duration");
 const headers = {
   "Content-Type": "application/json",
   "X-ShopMate-Request": "1",
@@ -247,6 +248,7 @@ mkdirSync(dirname(output), { recursive: true });
 writeFileSync(output, JSON.stringify(completeReport, null, 2));
 console.log(JSON.stringify(completeReport));
 if (
+  requests === rejected ||
   errors ||
   report.p95Ms > 2000 ||
   (observeBackups &&

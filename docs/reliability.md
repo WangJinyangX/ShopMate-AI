@@ -72,7 +72,7 @@ $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1)
 python -X utf8 scripts/retain_latest_backup.py --root $root --backup-dir $backupDir --node $node
 ```
 
-项目不会自动安装 Windows 计划任务。如需定期清理，可在当前交互用户登录期间以普通权限调度已验证的命令，明确设置工作目录和执行频率。脚本按备份目录使用互斥锁避免重叠。在这种调度方式下，用户未登录、任务禁用或只设置 `external` 时，宿主机不会自动清理。可在 `.delivery/latest-backup-retention/events.jsonl` 查看失败、未通过校验的文件和回收记录。回收失败时不会改用永久删除。
+项目不会自动安装 Windows 计划任务。如需定期清理，可在当前交互用户登录期间以普通权限调度已验证的命令，明确设置工作目录和执行频率。脚本按备份目录使用互斥锁避免重叠。在这种调度方式下，用户未登录、任务禁用或只设置 `external` 时，宿主机不会自动清理。在 `.delivery/latest-backup-retention/` 下，每个备份目录的 `latest-*.json` 只保留最近一次执行状态，包括失败和未通过校验的文件。实际回收凭据继续追加到 `events.jsonl`。回收失败时不会改用永久删除。
 
 启用 `BACKUP_DIR` 后，API 每 60 秒检查最近成功恢复点。成功时间、文件路径和失败状态持久化到 `backup_runtime`，重启不会丢失标记；首次没有成功恢复点或文件／清单缺失时才重新备份。上次成功后 22 小时 57 分开始调度，给轮询和最长 120 秒子进程预留余量，目标是在 23 小时内更新恢复点；故障时该目标可能失守，必须结合告警处置，不能视为保证。文件名日期使用 UTC，不再按日期字符串去重。
 
@@ -176,25 +176,25 @@ node --import tsx scripts/migration-rehearsal.ts ../.delivery/release-YYYYMMDD/b
 $env:ADMIN_PASSWORD = 'AcceptanceOnly123!'
 $env:APP_PORT = '18088'
 $env:APP_ORIGINS = 'http://127.0.0.1:18088'
-$env:ACCEPTANCE_TAG = 'capacity-check'
+$env:ACCEPTANCE_TAG = 'capacity-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
 $env:ACCEPTANCE_LEGACY_COMMANDS = 'false'
 $env:VCS_REF = git rev-parse HEAD
-# 用本次独立的新项目名替换该值。万笔数据集使用另一项目、18089端口和 LOAD_HISTORY=10000。
-$capacityProject = 'shopmate-reliability-capacity-new'
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml build
+# 在独立终端清除供应商配置，先核实端口、项目、卷和镜像标签均未使用。万笔数据集使用另一项目、18089端口和 LOAD_HISTORY=10000。
+$capacityProject = 'shopmate-reliability-' + $env:ACCEPTANCE_TAG
+docker compose --env-file .env.example -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml build
 $env:LOAD_TEST_ALLOWED = '1'
 $env:LOAD_HISTORY = '0'
 $env:LOAD_PASSWORD = 'LoadAcceptance123!'
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/load/seed-load.ts
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
+docker compose --env-file .env.example -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/load/seed-load.ts
+docker compose --env-file .env.example -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
 $env:LOAD_BASE_URL = 'http://127.0.0.1:18088'
 $env:LOAD_SECONDS = '600'
 $env:LOAD_CONTAINER = "$capacityProject-api-1"
-$env:LOAD_REPORT = '.delivery/capacity-small.json'
+$env:LOAD_REPORT = ".delivery/$capacityProject.json"
 node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load/load.ts
 ```
 
-负载脚本输出非 2xx（429 单列）、网络错误、P95/P99、吞吐、资源采样、源码摘要及结束时健康状态。存在错误或 P95 大于 2 秒时退出码非零，不能计为验收通过。脚本中的混合写是购物车选择操作，下单和付款容量需要另测，不能直接套用该吞吐。
+负载脚本输出非 2xx（429 单列）、网络错误、P95/P99、吞吐、资源采样、源码摘要及结束时健康状态。没有有效请求、存在错误或 P95 大于 2 秒时退出码非零，不能计为验收通过。脚本中的混合写是购物车选择操作，下单和付款容量需要另测，不能直接套用该吞吐。
 
 `fault-acceptance.ts` 会终止和重启 API、持有写锁并创建测试交易。它仅允许 `http://127.0.0.1:18090`，要求 API 的 `shopmate.acceptance=fault` 标签以及同项目 Web 的该端口映射；创建独立项目时设置 `ACCEPTANCE_PURPOSE=fault`。设置 `FAULT_MUTATIONS_ALLOWED=1`、准确 `FAULT_CONTAINER`、`FAULT_ADMIN_PASSWORD` 与新的 `FAULT_REPORT_PATH` 后，在仓库根目录运行：
 
@@ -204,7 +204,7 @@ node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/accepta
 
 故障报告与 `stability-load.ts` 的稳定性报告分别按既有 v1 结构契约校验。报告目录和文件名仍由本机操作者选择（含有效的现有文件符号链接），不使用响应数据指定写入位置；未知字段或无效结构不覆盖上一份有效报告，正常计数、阶段结果及必要诊断仍完整保留。POSIX 新建报告目录与文件分别采用 0700、0600；Windows 继承操作者选择的目录 ACL，不自动变更其权限。
 
-保留原始报告和退出状态后，可 `docker compose -p <本次验收项目> -f compose.yaml -f deploy/compose/compose.acceptance.yaml stop` 释放资源。不要把验收项目名替换为日常项目后执行造数或故障命令。
+无论成功、失败或中断，先保存必要结果及退出状态。核对项目标签和挂载，确认卷由本次创建且仅含测试数据后，用 `docker compose --env-file .env.example -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml down --volumes` 清理本次容量项目。故障项目使用其独立的项目名和配置执行同样清理。核对独占镜像标签和宿主文件后按[结束与清理](load-testing.md#结束与清理)处理。禁止用于日常项目。
 
 ## 恢复范围与关联校验
 

@@ -30,7 +30,7 @@ ShopMate-AI/
 │   ├── src/                  页面、组件、状态、请求恢复和样式
 │   ├── public/               商品图片、来源元数据和字体许可
 │   ├── e2e/                  Playwright 浏览器测试与辅助代码
-│   ├── scripts/              截图及页面测量工具
+│   ├── scripts/              截图与格式检查
 │   └── package*.json         前端依赖、锁文件与 npm 命令
 ├── shared/
 │   ├── domain/               两端共享类型、API 契约、规则辅助和演示种子
@@ -39,17 +39,15 @@ ShopMate-AI/
 │   ├── compose/              独立入口和多场景覆盖编排
 │   ├── edge/                 Caddyfile、入口程序及其镜像配方
 │   ├── observability/        Prometheus 与 Alertmanager 配置
+│   ├── release/manifests/    已审核的发布清单
 │   └── systemd/              宿主机监控服务单元
 ├── scripts/                  仓库检查与宿主机维护脚本
 │   └── production/           生产预检、入口验证与发布
 ├── third_party/              随 API 镜像分发的上游原始许可通知
 ├── docs/
 │   ├── README.md             当前文档、验收报告与历史记录导航
-│   ├── releases/             版本发布、安全维护与定向修复记录
-│   ├── acceptance/           分阶段验收、专项负载与交付报告
-│   ├── archive/              已完成阶段的交付和设计记录
-│   ├── qa/                   报告引用的原始证据与代表截图
-│   └── screenshots/          README/报告引用的界面图片
+│   ├── releases/             当前版本说明与升级指南
+│   └── screenshots/          商城、后台和认证截图
 └── .github/workflows/        GitHub Actions 验证
 ```
 
@@ -83,49 +81,48 @@ ShopMate-AI/
 
 下表按 `backend/scripts/` 的相对路径列出脚本及关联的夹具生成器。带造数、业务写入或故障注入的工具只用于其文档要求的独立验收环境；不因脚本存在就默认执行。
 
-| 脚本                                                                        | 用途与前提                                                                                                                          |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `admin-password.ts`                                                         | 离线更新管理员密码并撤销旧会话，使用方法见[账号维护](development.md#账号维护)                                                       |
-| `monitor.ts`                                                                | 宿主机健康、容器、磁盘、任务和备份观测，可单次或持续运行；配置告警与维护静默见[运行观测](monitoring.md)                             |
-| `reset-mfa.ts`                                                              | 离线管理 MFA 恢复；显式数据库、停机标记及恢复码丢失前提见[账号接入](integrations.md#邮件短信与账号验证)                             |
-| `acceptance/verify-security-headers.mjs`                                    | 用 `SECURITY_BASE_URL` 指定独立本机验收入口，检查页面／资源／API／404安全头、压缩请求拒绝与后续健康；不使用账号凭据或写入业务数据   |
-| `ai/ai-acceptance.mjs`                                                      | 真实供应商 AI 验收，上传合成文档并创建账号/交易，产生模型费用；要求显式开启及独立本机端口，见[AI 验收](acceptance/ai-acceptance.md) |
-| `../test/fixtures/ai/generate-ai-fixtures.py`                               | 重新生成 `backend/test/fixtures/ai/` 合成样例；依赖 Pillow、python-docx、ReportLab 和脚本指定的中文字体                             |
-| `acceptance/fault-acceptance.ts`                                            | 独立容器的破坏性故障验收；校验端口、容器标签及写入开关，见[v4 验收](acceptance/reliability-acceptance.md)                           |
-| `load/load.ts`                                                              | 固定并发的读取/购物车混合负载，可结合独立容器记录资源与备份窗口；见[默认配置验收](acceptance/default-config-acceptance.md)          |
-| `load/load-observation.ts`                                                  | 负载驱动共用的有界采样、延迟和备份窗口计算模块，无独立 I/O 或定时器                                                                 |
-| `load/production-load-observer.ts`                                          | 负载驱动共用的 Docker 资源、日志和备份观测模块，用于核对探测请求标识与备份窗口                                                      |
-| `load/seed-load.ts`                                                         | 在新隔离数据库生成负载账号及 0/10000 笔历史订单数据；拒绝复用已有负载账号                                                           |
-| `load/prepare-load-backups.ts`                                              | 在隔离服务停机、新备份目录为空时预置 7 份备份，用于保留清理和负载验证                                                               |
-| `load/verify-load-invariants.mjs`                                           | 对负载合成数据执行只读守恒核对；仅适用于规定的 0/10000 历史订单数据集                                                               |
-| `compare-database-snapshots.mjs`                                            | 使用只读连接和快照事务比较数据库的账户、业务及关系数据，可用于备份/恢复或迁移对照                                                   |
-| `migration-rehearsal.ts`                                                    | 输入显式离线快照和新演练目录，只迁移新副本并验证备份、恢复及数据一致性                                                              |
-| `load/seed-stability.ts`                                                    | 复用历史负载种子，补充独立用户及工作集，供交易混合稳定性专项验收                                                                    |
-| `load/stability-load.ts`                                                    | 有思考时间的多用户交易负载与耐久验收，校验独立 Compose 项目和端口，见[稳定性专项](acceptance/stability-hardening.md)                |
-| `load/stability-provider.ts`                                                | 隔离网络中的故障供应商，轮换返回 429、无效 JSON、超时和 503，用于故障隔离验证                                                       |
-| `ai/ai-quality.mjs`、`ai/ai-quality-cases.mjs`、`ai/ai-quality-holdout.mjs` | 40 条协议契约与 18 条独立任务，记录事实、来源、权限、确认结果与解决率，见 [AI 质量验证](ai-quality.md)                              |
-| `ai/ai-eval-cost.mjs`、`ai/ai-eval-fixture.ts`                              | 真实评测的费用计算与隔离业务夹具                                                                                                    |
-| `ai/ai-eval-report.mjs`                                                     | 生成含任务耗时的模型对照和匿名答卷，汇总 API 日志中的模型请求、token 与估算费用                                                     |
-| `load/reconciliation-load.ts`                                               | 显式启用后创建独立文件库，测量历史数据增长时的真实核对接口与重叠健康探测，不访问日常库                                              |
-| `ai/ai-quality-provider.mjs`、`ai/ai-acceptance-provider.mjs`               | 确定性假服务与真实评测预算代理。真实批次默认最多 100 次、20 分钟，共用实验的 400 次与 10 美元预留上限                               |
-| `acceptance/seed-role-maintenance.ts`                                       | 只为显式允许且没有普通用户／订单的新隔离库生成25条失败通知夹具，不是修复工具                                                        |
-| `load/verify-stability.ts`                                                  | 对隔离验收数据库捕获基线和只读核验，不迁移、不关闭过期订单、不修复数据                                                              |
+| 脚本                                                                        | 用途与前提                                                                                                                                                                                                                         |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin-password.ts`                                                         | 离线更新管理员密码并撤销旧会话，使用方法见[账号维护](development.md#账号维护)                                                                                                                                                      |
+| `monitor.ts`                                                                | 宿主机健康、容器、磁盘、任务和备份观测，可单次或持续运行；配置告警与维护静默见[运行观测](monitoring.md)                                                                                                                            |
+| `reset-mfa.ts`                                                              | 离线管理 MFA 恢复；显式数据库、停机标记及恢复码丢失前提见[账号接入](integrations.md#邮件短信与账号验证)                                                                                                                            |
+| `acceptance/verify-security-headers.mjs`                                    | 用 `SECURITY_BASE_URL` 指定独立本机验收入口，检查页面／资源／API／404安全头、压缩请求拒绝与后续健康；不使用账号凭据或写入业务数据                                                                                                  |
+| `ai/ai-acceptance.mjs`                                                      | 真实供应商 AI 验收，上传合成文档并创建账号/交易，产生模型费用；要求显式开启及独立本机端口，见[AI 验收](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/acceptance/ai-acceptance.md) |
+| `../test/fixtures/ai/generate-ai-fixtures.py`                               | 重新生成 `backend/test/fixtures/ai/` 合成样例；依赖 Pillow、python-docx、ReportLab 和脚本指定的中文字体                                                                                                                            |
+| `acceptance/fault-acceptance.ts`                                            | 独立容器的破坏性故障验收；校验端口、容器标签及写入开关，见[v4 验收](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/acceptance/reliability-acceptance.md)                           |
+| `load/load.ts`                                                              | 固定并发的读取/购物车混合负载，可结合独立容器记录资源与备份窗口；见[默认配置验收](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/acceptance/default-config-acceptance.md)          |
+| `load/load-observation.ts`                                                  | 负载驱动共用的有界采样、延迟和备份窗口计算模块，无独立 I/O 或定时器                                                                                                                                                                |
+| `load/production-load-observer.ts`                                          | 负载驱动共用的 Docker 资源、日志和备份观测模块，用于核对探测请求标识与备份窗口                                                                                                                                                     |
+| `load/seed-load.ts`                                                         | 在新隔离数据库生成负载账号及 0/10000 笔历史订单数据；拒绝复用已有负载账号                                                                                                                                                          |
+| `load/prepare-load-backups.ts`                                              | 在隔离服务停机、新备份目录为空时预置 7 份备份，用于保留清理和负载验证                                                                                                                                                              |
+| `load/verify-load-invariants.mjs`                                           | 对负载合成数据执行只读守恒核对；仅适用于规定的 0/10000 历史订单数据集                                                                                                                                                              |
+| `compare-database-snapshots.mjs`                                            | 使用只读连接和快照事务比较数据库的账户、业务及关系数据，可用于备份/恢复或迁移对照                                                                                                                                                  |
+| `migration-rehearsal.ts`                                                    | 输入显式离线快照和新演练目录，只迁移新副本并验证备份、恢复及数据一致性                                                                                                                                                             |
+| `load/seed-stability.ts`                                                    | 复用历史负载种子，补充独立用户及工作集，供交易混合稳定性专项验收                                                                                                                                                                   |
+| `load/stability-load.ts`                                                    | 有思考时间的多用户交易负载与耐久验收，校验独立 Compose 项目和端口，见[稳定性专项](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/acceptance/stability-hardening.md)                |
+| `load/stability-provider.ts`                                                | 隔离网络中的故障供应商，轮换返回 429、无效 JSON、超时和 503，用于故障隔离验证                                                                                                                                                      |
+| `ai/ai-quality.mjs`、`ai/ai-quality-cases.mjs`、`ai/ai-quality-holdout.mjs` | 40 条协议契约与 18 条独立任务，记录事实、来源、权限、确认结果与解决率，见 [AI 质量验证](ai-quality.md)                                                                                                                             |
+| `ai/ai-eval-cost.mjs`、`ai/ai-eval-fixture.ts`                              | 真实评测的费用计算与隔离业务夹具                                                                                                                                                                                                   |
+| `ai/ai-eval-report.mjs`                                                     | 生成含任务耗时的模型对照和匿名答卷，汇总 API 日志中的模型请求、token 与估算费用                                                                                                                                                    |
+| `load/reconciliation-load.ts`                                               | 显式启用后创建独立文件库，测量历史数据增长时的真实核对接口与重叠健康探测，不访问日常库                                                                                                                                             |
+| `ai/ai-quality-provider.mjs`、`ai/ai-acceptance-provider.mjs`               | 确定性假服务与真实评测预算代理。真实批次默认最多 100 次、20 分钟，共用实验的 400 次与 10 美元预留上限                                                                                                                              |
+| `acceptance/seed-role-maintenance.ts`                                       | 只为显式允许且没有普通用户／订单的新隔离库生成25条失败通知夹具，不是修复工具                                                                                                                                                       |
+| `load/verify-stability.ts`                                                  | 对隔离验收数据库捕获基线和只读核验，不迁移、不关闭过期订单、不修复数据                                                                                                                                                             |
 
-`backend/scripts/load/force-backup-due.mjs` 仅在稳定性环境中模拟备份到期，要求核实项目标签、阶段及独立造数结果；其修改行为和隔离限制见[专项复跑说明](acceptance/stability-hardening.md#复跑)。常规密码与数据库维护使用 `backend/package.json` 的 `admin:password`、`maintenance` 命令，入口分别位于 `backend/scripts/admin-password.ts` 与 `backend/src/maintenance.ts`。
+`backend/scripts/load/force-backup-due.mjs` 仅在稳定性环境中模拟备份到期，要求核实项目标签、阶段及独立造数结果；其修改行为和隔离限制见[专项复跑说明](load-testing.md#复跑)。常规密码与数据库维护使用 `backend/package.json` 的 `admin:password`、`maintenance` 命令，入口分别位于 `backend/scripts/admin-password.ts` 与 `backend/src/maintenance.ts`。
 
 ## 前端脚本索引
 
-| 脚本                                | 用途与输出                                                                                                                                                                    |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `frontend/scripts/capture.mjs`      | 拍摄商城、商品和已登录后台截图，要求隔离环境的管理员凭据                                                                                                                      |
-| `frontend/scripts/capture-auth.mjs` | 拍摄用户登录、后台登录和手机注册页面                                                                                                                                          |
-| `frontend/scripts/audit-pages.mjs`  | `before`/`after` 页面截图与布局测量，输出到被忽略的 `.taste-skill/page-audit/`；会操作账号、订单、咨询等流程，必须显式指定 `PLAYWRIGHT_BASE_URL` 并使用独立验收部署及测试账号 |
+| 脚本                                | 用途与输出                                               |
+| ----------------------------------- | -------------------------------------------------------- |
+| `frontend/scripts/capture.mjs`      | 拍摄商城、商品和已登录后台截图，要求隔离环境的管理员凭据 |
+| `frontend/scripts/capture-auth.mjs` | 拍摄用户登录、后台登录和手机注册页面                     |
 
-`frontend/scripts/check-format.mjs` 负责 Git 文件范围内的格式检查。上述截图工具使用 Playwright，Windows 默认启动 Edge。请通过 `PLAYWRIGHT_BASE_URL` 显式指定隔离站点根地址。两个 capture 脚本在 `.delivery/screenshots/` 下各自更新一组输出。界面复审的历史操作入口见[归档报告](archive/ui-review.md)。
+`frontend/scripts/check-format.mjs` 负责 Git 文件范围内的格式检查。上述截图工具使用 Playwright，Windows 默认启动 Edge。请通过 `PLAYWRIGHT_BASE_URL` 显式指定隔离站点根地址。两个 capture 脚本在 `.delivery/screenshots/` 下各自更新一组输出。
 
 根目录的 `scripts/check-docs.mjs` 是文档维护脚本：执行 `node scripts/check-docs.mjs`，检查 Git 跟踪和未忽略 Markdown 中本地 Markdown 链接及 HTML 图片/链接的目标文件是否存在，发现缺失则返回失败。它不检查锚点或外部网站可访问性。
 
-`scripts/production/production-preflight.mjs` 检查独立生产配置、私有文件、镜像与可选运行状态；`scripts/production/production-release.sh` 执行维护发布与受约束恢复；`scripts/production/production-edge-check.mjs` 验证入口真实有效配置，`scripts/production/test-production-edge.mjs` 在隔离内部网络中验证本地证书 TLS 与代理行为。依赖更新版 Caddy 的入口和锁文件在 `deploy/edge/`。使用前阅读[生产指南](production.md)，这些脚本不读取或替换本机日常 `.env`，不生成漏洞豁免。
+`scripts/production/production-preflight.mjs` 检查独立生产配置、私有文件、镜像与可选运行状态；`scripts/production/production-release.sh` 执行维护发布与受约束恢复；`scripts/production/production-edge-check.mjs` 验证入口真实有效配置，`scripts/production/test-production-edge.mjs` 在隔离内部网络中验证本地证书 TLS 与代理行为。测试结束释放临时证书与配置，失败时非空的容器日志保存在报告旁。若进程被强制中断，按终端输出的独立项目名核实 Compose 标签和挂载，清退该项目的容器、网络和报告目录下对应的临时证书目录。依赖更新版 Caddy 的入口和锁文件在 `deploy/edge/`。使用前阅读[生产指南](production.md)，这些脚本不读取或替换本机日常 `.env`，不生成漏洞豁免。
 
 `scripts/collect-container-sources.py` 从已验收 API/Web 镜像读取真实组件版本，收集容器再分发所需的源文件、构建配方和许可。普通 CI 仅输出不可推广的候选元数据；`.github/workflows/promote-reviewed-release.yml` 是固定同仓受审发行清单的手动推广入口，`scripts/promotion_manifest.py` 核对精确主线、对应源码及同一实际候选。分发、失败边界与可见性检查见[容器分发](container-distribution.md)。
 
@@ -152,18 +149,16 @@ Windows 宿主机的 `scripts/retain_latest_backup.py` 验证备份后保留最�
 
 ## 本地生成文件与受保护路径
 
-| 路径                                                                                                     | 处理方式                                                                                                                   |
-| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `.env`、其他实际环境配置                                                                                 | 凭据与运行设置，保留且不提交；演示和生产模板分别为 `.env.example` 和 `.env.production.example`                             |
-| `backend/data/`                                                                                          | 源码运行的 SQLite、WAL 等业务数据，已忽略；不得当作缓存清理                                                                |
-| `backups/`、自定义 `BACKUP_PATH`/副本目录                                                                | 恢复资产，保留并按备份维护流程管理                                                                                         |
-| Docker 卷 `shopmate-ai_api_data`                                                                         | 日常容器数据库；项目文件整理不删除卷、不执行 `down -v`                                                                     |
-| `frontend/node_modules/`、`backend/node_modules/`                                                        | 可从各自锁文件重新安装的本地依赖，已忽略                                                                                   |
-| `frontend/dist/`、`*.tsbuildinfo`                                                                        | 可重建的构建产物，已忽略                                                                                                   |
-| `backend/.e2e/`                                                                                          | 隔离浏览器测试数据，已忽略，与日常数据库分开                                                                               |
-| 前后端 `test-results/`、前端 `test-results-container/`、`test-results-operations/`、`playwright-report/` | 自动测试输出，已忽略；有失败需先保留定位证据                                                                               |
-| `.taste-skill/`                                                                                          | 历史视觉工作流的本地目录，整体忽略，包含 `inspect/`、`page-audit/`、`assets/` 等输出；设计方向源记录已归入 `docs/archive/` |
-| `.delivery/`                                                                                             | 本地交付过程材料，已忽略；其中备份、回滚和失败证据需核对后分别处理                                                         |
-| `docs/qa/`、`docs/screenshots/`、`docs/releases/`、`docs/acceptance/`、`backend/test/fixtures/ai/`       | 已跟踪的报告证据、界面图片、发布与验收记录和合成测试输入，继续保留                                                         |
+| 路径                                                                                                     | 处理方式                                                                                       |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `.env`、其他实际环境配置                                                                                 | 凭据与运行设置，保留且不提交；演示和生产模板分别为 `.env.example` 和 `.env.production.example` |
+| `backend/data/`                                                                                          | 源码运行的 SQLite、WAL 等业务数据，已忽略；不得当作缓存清理                                    |
+| `backups/`、自定义 `BACKUP_PATH`/副本目录                                                                | 恢复资产，保留并按备份维护流程管理                                                             |
+| Docker 卷 `shopmate-ai_api_data`                                                                         | 日常容器数据库；项目文件整理不删除卷、不执行 `down -v`                                         |
+| `frontend/node_modules/`、`backend/node_modules/`                                                        | 可从各自锁文件重新安装的本地依赖，已忽略                                                       |
+| `frontend/dist/`、`*.tsbuildinfo`                                                                        | 可重建的构建产物，已忽略                                                                       |
+| `backend/.e2e/`                                                                                          | 隔离浏览器测试数据，已忽略，与日常数据库分开                                                   |
+| 前后端 `test-results/`、前端 `test-results-container/`、`test-results-operations/`、`playwright-report/` | 自动测试输出，已忽略；有失败需先保留定位证据                                                   |
+| `.delivery/`                                                                                             | 本地交付过程材料，已忽略；其中备份、回滚和失败证据需核对后分别处理                             |
 
-本地清理以可重建的构建和测试输出为主；数据库、环境配置、备份、回滚材料和报告引用文件需要先核对用途与引用。后续新增当前操作说明放在 `docs/` 根目录，版本发布与维护记录放 `docs/releases/`，分阶段验收与专项负载报告放 `docs/acceptance/`，已完成阶段的记录放 `docs/archive/`，并更新[文档导航](README.md)。
+发布记录随对应提交保留。清理前核对构建、恢复及追溯依赖。当前工具和验证方法见[文档导航](README.md)。

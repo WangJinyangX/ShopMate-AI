@@ -1,8 +1,8 @@
 # AI 质量验证
 
-本流程用于版本回归和模型选型。协议回归、真实模型任务结果和质量复核分别保存。参阅 [v0.3.0 真实任务与检索结果](releases/release-v0.3.0.md#评测与验收)和 [v0.2.3 模型对照](releases/release-v0.2.3.md#评测与验收)。
+本流程用于版本回归和模型选型。协议回归、真实模型任务结果和质量复核分别保存。参阅 [v0.3.0 真实任务与检索结果](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.3.0.md#评测与验收)和 [v0.2.3 模型对照](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.2.3.md#评测与验收)。
 
-2026-11-12 的中文商品检索与政策摘录修复及定向真实复测边界见 [AI 定向修复](releases/ai-fix-20261112.md)。
+2026-11-12 的中文商品检索与政策摘录修复及定向真实复测边界见 [AI 定向修复](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/ai-fix-20261112.md)。
 
 ## 两套问题
 
@@ -15,7 +15,7 @@
 
 ## 隔离运行
 
-创建独立项目、端口、空卷和凭据，避开日常 18086 入口及日常卷。依次指定 `-f compose.yaml -f deploy/compose/compose.acceptance.yaml`，合成矩阵再追加 `-f deploy/compose/compose.quality.yaml`。获准的真实模型由下方脚本改用 `deploy/compose/compose.quality-live.yaml`。隔离要求见[既有复跑方法](acceptance/final-acceptance-20261021.md#复跑与交付边界)，历史命令的路径变化见[项目结构](project-structure.md#部署文件如何组合)。下面以合成独立任务集为例，在仓库根目录运行。先为当前进程设置独立的 `ADMIN_PASSWORD`，确认示例端口可用。在另一套新环境中将 `holdout` 改为 `contract` 可运行协议矩阵。
+创建独立项目、端口、空卷和凭据，避开日常 18086 入口及日常卷。依次指定 `-f compose.yaml -f deploy/compose/compose.acceptance.yaml`，合成矩阵再追加 `-f deploy/compose/compose.quality.yaml`。获准的真实模型由下方脚本改用 `deploy/compose/compose.quality-live.yaml`。隔离要求见[既有复跑方法](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/acceptance/final-acceptance-20261021.md#复跑与交付边界)，历史命令的路径变化见[项目结构](project-structure.md#部署文件如何组合)。下面以合成独立任务集为例，在仓库根目录运行。先为当前进程设置独立的 `ADMIN_PASSWORD`，确认示例端口可用。在另一套新环境中将 `holdout` 改为 `contract` 可运行协议矩阵。
 
 本机 AI 质量、稳定性和故障验收 JSON 报告仍按各脚本的默认路径或操作者明确指定的路径写入；重复运行在同目录独占创建完整新内容后替换旧文件。POSIX 系统使用 `0600` 文件权限，Windows 由所在目录的 ACL 控制访问。若报告路径使用符号链接，必须指向已有普通文件；悬空链接和非普通目标会明确失败。维护脚本的新报告要求完整的 JSON 对象、可无损编码为 UTF-8 且不超过 16 MiB；输入校验在创建目录和文件之前完成。失败诊断仅保留固定的本地类别或有效 HTTP 状态，不复制远程响应体和任意异常文本；稳定性报告的响应错误码仅保留已知协议类别或与实际状态一致的 HTTP 码，其他归为 HTTP_ERROR，状态、路由及计数不变。合成评测的原问题、答复、引用及断言仍属于必要的私有报告内容。
 
@@ -97,4 +97,4 @@ v0.3.2 的合成协议契约 40/40 和独立任务 18/18 是自动回归结果�
 
 评分评估原合成任务、要求、答复及可核对引用：事实无已确认错误；部分答复可更直接地聚焦决策，部分建议可更明确地说明下一步或只追问必要字段。这是 AI 的独立复核，不是人工评审、开放场景质量保证或新一轮付费模型运行。原自动断言独立记录，首次上游失败保留；人工质量评分仍待完成。
 
-v0.3.2 实际验收、原模型记录复用范围以及不涉及真实外部交易的限制见[正式交付验收](releases/release-v0.3.2.md#实际交付验收)。v0.3.1 的合成协议契约 40/40、独立任务 18/18、真实模型首轮 17/18、实时事实 3/4 及定向复测 5/5、1/1 属于[历史验收](releases/release-v0.3.1.md)，不能混为新结果。v0.3.0 首轮及复测模型任务 16/18、18/18、独立政策查询 Hit@6 均为 12/12，降级由 0/12 至 3/12，不能据此证明 GPT 重排提升质量；详见[历史评测与验收](releases/release-v0.3.0.md#评测与验收)。
+v0.3.2 实际验收、原模型记录复用范围以及不涉及真实外部交易的限制见[正式交付验收](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.3.2.md#实际交付验收)。v0.3.1 的合成协议契约 40/40、独立任务 18/18、真实模型首轮 17/18、实时事实 3/4 及定向复测 5/5、1/1 属于[历史验收](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.3.1.md)，不能混为新结果。v0.3.0 首轮及复测模型任务 16/18、18/18、独立政策查询 Hit@6 均为 12/12，降级由 0/12 至 3/12，不能据此证明 GPT 重排提升质量；详见[历史评测与验收](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.3.0.md#评测与验收)。

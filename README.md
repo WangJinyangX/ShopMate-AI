@@ -1,16 +1,16 @@
 # ShopMate-AI
 
-ShopMate-AI 是面向中文场景的单商家多仓自营商城。顾客从商品搜索、AI 导购、下单付款到分包收货与退款售后，运营人员在同一后台管理商品、仓库库存、履约与客服。AI 根据实际在售规格、价格、库存和已发布政策给出建议；加购及交易类操作须由顾客核对确认，服务端重新验证权限与业务状态。
+ShopMate-AI 是面向单商家的中文多仓商城。顾客可以问“100 元以内有哪些桌面收纳用品”，核对规格和实时可售库存，再确认加购。订单跨仓拆分后，顾客能逐包签收、按商品退款。商家在同一后台管理商品、库存、发货、退货和客服知识库。
 
-当前正式版 **v0.3.2**：[Release 与对应源材料](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.2) · [API 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-api) · [Web 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-web)。已实际验证 Linux/amd64 镜像匿名拉取、隔离模拟交易与日常升级；真实外部交易和人工质量评分仍须另验。
+[快速部署](#快速部署) · [智能导购](#智能导购与-ai-agent) · [交易与多仓履约](#交易与多仓履约) · [运行架构](#运行架构) · [文档导航](docs/README.md)
 
 ![ShopMate-AI 智能导购与商品分类](docs/screenshots/v030-storefront.jpg)
 
 默认演示环境使用模拟交易，无需模型密钥即可使用商品搜索、FAQ 和人工客服。生产模式的支付、物流及账号验证需要单独配置并验收。
 
-[快速部署](#快速部署) · [智能导购](#智能导购与-ai-agent) · [测试与质量验证](#测试与质量验证) · [文档导航](docs/README.md) · [v0.3.2 发布说明](docs/releases/release-v0.3.2.md)
+[v0.3.3 版本说明](docs/releases/release-v0.3.3.md) · [正式发行与对应源码](https://github.com/WangJinyangX/ShopMate-AI/releases) · [API 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-api) · [Web 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-web)
 
-开发者可从[开发指引](AGENTS.md)和[项目结构](docs/project-structure.md)进入。源码构建仍在仓库根执行，Compose 分别使用 [API](backend/Dockerfile) 和 [Web](frontend/Dockerfile) 的镜像配方。已有部署请先阅读[本次升级与回退说明](docs/releases/release-v0.3.2.md#升级与回退)。
+开发者可从[开发指引](AGENTS.md)和[项目结构](docs/project-structure.md)进入。源码构建仍在仓库根执行，Compose 分别使用 [API](backend/Dockerfile) 和 [Web](frontend/Dockerfile) 的镜像配方。已有部署请先阅读[本次升级与回退说明](docs/releases/release-v0.3.3.md#升级与回退)。
 
 ## 智能导购与 AI Agent
 
@@ -51,7 +51,7 @@ ShopMate-AI 是面向中文场景的单商家多仓自营商城。顾客从商�
 
 ![客服知识库与文档发布](docs/screenshots/v030-knowledge.jpg)
 
-截图来源和商品图片许可见[素材说明](docs/assets.md#版本运行截图)。
+后台截图使用合成交易数据，热销榜中的测试商品借用了演示图片。截图来源和商品图片许可见[素材说明](docs/assets.md#版本运行截图)。
 
 ## 运行架构
 
@@ -70,7 +70,7 @@ flowchart LR
 
 | 使用方式         | 需要准备                               | 入口                                         |
 | ---------------- | -------------------------------------- | -------------------------------------------- |
-| 直接体验正式版本 | Git、Docker、Compose；Linux/amd64 镜像 | [公开 Packages 启动](#快速部署)，无需编译    |
+| 直接体验正式版本 | Git、Docker、Compose；Linux/amd64 镜像 | [公开 Packages 启动](#3-启动服务)，无需编译  |
 | 修改后自建镜像   | 同上；访问基础镜像与 npm 源            | [源码 Docker 构建](#从源码构建)              |
 | 热更新与调试     | Node.js 24、npm；PDF 功能另需 Poppler  | [宿主源码开发](docs/development.md#本地开发) |
 
@@ -80,10 +80,10 @@ flowchart LR
 
 ### 2. 获取项目与配置
 
-当前正式版本为 [v0.3.2 Release](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.2)，对应源码、容器对应源码和两项 Linux/amd64 镜像已公开并完成匿名获取验证。首次体验从下列同标签源码与公开镜像入口开始。
+下方命令适用于 v0.3.3。先在[正式发行页](https://github.com/WangJinyangX/ShopMate-AI/releases/latest)确认版本，源码和两个 Linux/amd64 镜像须使用同一正式标签。
 
 ```sh
-git clone --branch v0.3.2 https://github.com/WangJinyangX/ShopMate-AI.git
+git clone --branch v0.3.3 https://github.com/WangJinyangX/ShopMate-AI.git
 cd ShopMate-AI
 ```
 
@@ -120,8 +120,8 @@ ls -ldn -- ./backups
 **使用公开镜像**。在 `.env` 中取消以下两行的注释。公开拉取无需 GitHub 登录。
 
 ```dotenv
-API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.2
-WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.2
+API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.3
+WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.3
 ```
 
 ```sh
@@ -159,7 +159,7 @@ docker compose ps
 
 ## 测试与质量验证
 
-[v0.3.2 正式交付验收](docs/releases/release-v0.3.2.md#实际交付验收)覆盖公开镜像匿名拉取、独立新装模拟业务、旧库完整性与日常两轮正常启动。AI 基于合成数据运行真实模型的自动断言与发布后独立 AI 质量评分分别见[质量复核](docs/ai-quality.md#v032-发布后独立-ai-质量复核)；后者不是人工评分。历史回归和实际限制见[文档导航](docs/README.md#验收报告与证据)，真实外部交易须另行验收。
+合成协议回归覆盖 40 项，独立任务覆盖 18 题。模型选型另查四道关键题的三次表现和逐题退步。历史真实调用的 18 份完整答复由独立 AI 评为 100/108，未取得人工评分。首轮 H10 降级和定向复测分别记录在[质量复核](docs/ai-quality.md#v032-发布后独立-ai-质量复核)。当前版本交付结果和实际限制见[发行记录](https://github.com/WangJinyangX/ShopMate-AI/releases)。
 
 ## 生产版与外部接入
 

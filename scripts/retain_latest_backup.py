@@ -90,6 +90,21 @@ def choose_backups(root: Path, directory: Path, node: str):
     return valid, retained
 
 
+def directory_key(directory: Path):
+    return hashlib.sha256(str(directory).lower().encode()).hexdigest()[:24]
+
+
+def record_run(log: Path, directory: Path, result: dict):
+    if result.get("recycled"):
+        with log.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(result, ensure_ascii=False) + "\n")
+    key = directory_key(directory)
+    status = log.with_name(f"latest-{key}.json")
+    pending = status.with_suffix(".tmp")
+    pending.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    pending.replace(status)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
@@ -112,7 +127,7 @@ def main():
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
         kernel.CreateMutexW.restype = ctypes.c_void_p
-        name = hashlib.sha256(str(directory).lower().encode()).hexdigest()[:24]
+        name = directory_key(directory)
         lock = kernel.CreateMutexW(None, 1, "Local\\ShopMateBackupRetention-" + name)
         if not lock:
             raise OSError("Cannot acquire retention lock")
@@ -150,20 +165,20 @@ def main():
                 raise ValueError("Backup inventory changed; retry on the next run")
             require_pair_directory(directory)
             result["recycled"] = recycle_paths(targets, directory)
-        if result.get("recycled") or retained:
-            with log.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(result, ensure_ascii=False) + "\n")
-        print(json.dumps(result, ensure_ascii=False))
     except Exception as error:
-        with log.open("a", encoding="utf-8") as stream:
-            stream.write(
-                json.dumps(
-                    {"at": datetime.now(timezone.utc).isoformat(), "error": str(error)},
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
+        record_run(
+            log,
+            directory,
+            {
+                "at": datetime.now(timezone.utc).isoformat(),
+                "directory": str(directory),
+                "error": str(error),
+            },
+        )
         raise
+    else:
+        record_run(log, directory, result)
+        print(json.dumps(result, ensure_ascii=False))
     finally:
         if lock:
             kernel.ReleaseMutex.argtypes = [ctypes.c_void_p]

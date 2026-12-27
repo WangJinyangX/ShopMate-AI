@@ -7,28 +7,31 @@ it.each([
   ["unsupported", "{}", "UNSUPPORTED_JOB_KIND"],
   ["notification", "{", "INVALID_NOTIFICATION_PAYLOAD"],
   ["notification", "null", "INVALID_NOTIFICATION_PAYLOAD"],
-])("does not retry a permanent %s error", (kind, payload, code) => {
-  const sql = openDatabase(":memory:");
-  try {
-    ensureRecurringJobs(sql);
-    enqueue(sql, kind, {}, "invalid");
-    sql
-      .prepare("UPDATE job_queue SET payload=? WHERE id='invalid'")
-      .run(payload);
-    const now = Date.now();
-    runDueJobs(sql, { now });
-    runDueJobs(sql, { now: now + 60000 });
-    expect(
+])(
+  "does not retry a permanent %s error for payload %j",
+  (kind, payload, code) => {
+    const sql = openDatabase(":memory:");
+    try {
+      ensureRecurringJobs(sql);
+      enqueue(sql, kind, {}, "invalid");
       sql
-        .prepare(
-          "SELECT status,attempts,last_error FROM job_queue WHERE id='invalid'",
-        )
-        .get(),
-    ).toEqual({ status: "failed", attempts: 1, last_error: code });
-  } finally {
-    sql.close();
-  }
-});
+        .prepare("UPDATE job_queue SET payload=? WHERE id='invalid'")
+        .run(payload);
+      const now = Date.now();
+      runDueJobs(sql, { now });
+      runDueJobs(sql, { now: now + 60000 });
+      expect(
+        sql
+          .prepare(
+            "SELECT status,attempts,last_error FROM job_queue WHERE id='invalid'",
+          )
+          .get(),
+      ).toEqual({ status: "failed", attempts: 1, last_error: code });
+    } finally {
+      sql.close();
+    }
+  },
+);
 
 it("retries a database execution failure and delivers once after it recovers", () => {
   const sql = openDatabase(":memory:");

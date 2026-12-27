@@ -2,7 +2,7 @@
 
 验证日期：2026-10-17（Asia/Shanghai）。本次将纯前端测试身份改为真实服务端账号与会话；支付、物流、退款和客服仍是业务模拟。
 
-本页保留认证首版的实现及验证记录，后续增加了昵称维护、用户改密与员工权限。现行操作见[账号维护](development.md#账号维护)，接口权限及仓储范围见 [API 说明](api.md)和[多仓库存与履约](warehouses.md)。早期验证见[角色验收](acceptance/role-acceptance-20261020.md)和[传统电商归档](archive/traditional-commerce.md)。
+本页保留认证首版的实现及验证记录，后续增加了昵称维护、用户改密与员工权限。现行操作见[账号维护](development.md#账号维护)，接口权限及仓储范围见 [API 说明](api.md)和[多仓库存与履约](warehouses.md)。早期验证见[角色验收](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/acceptance/role-acceptance-20261020.md)和[传统电商归档](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/archive/traditional-commerce.md)。
 
 ## 实现范围
 
@@ -40,35 +40,7 @@
 
 Docker 后端仅开放内部 3001 端口，Nginx 对外监听本机 18086。数据卷为 `shopmate-ai_api_data`，挂载 `/app/data`；不得误删日常数据卷。前端构建不包含管理员密码，`.env` 和本地测试数据均被 Git 与 Docker 构建上下文忽略。
 
-<!-- prettier-ignore-start -->
-
-## 认证首版验证记录
-
-| 验证 | 结果 |
-| --- | --- |
-| 后端 TypeScript | 通过 |
-| 前端 vue-tsc / ESLint / 生产构建 | 通过 |
-| 后端 HTTP 认证与业务测试 | 18 项通过 |
-| 前端 HTTP 客户端单元测试 | 3 项通过 |
-| 浏览器完整回归 | 15 项，覆盖登录注册和现有商品、库存、交易、售后、客服及页面适配 |
-| 隔离 Docker 认证浏览器验收 | 4 项通过，实际经过 Nginx 与 API |
-| 账号、会话持久化 | 隔离容器强制重建后，原账号与原有效 Cookie 均可继续使用 |
-| 管理员密码更新 | 在隔离容器更新后，旧密码返回 401，新密码登录成功 |
-| 官方 npm 源生产依赖审计 | 前后端均为 0 个已知漏洞 |
-| 日常部署 | `web` 与 `api` 均健康，`/api/health` 返回 `ok` |
-| 登录/注册视觉检查 | 已检查桌面登录、管理登录及 390px 注册页面截图 |
-
-HTTP 用例验证了注册校验、账号重复与大小写唯一、密码哈希、Cookie 属性、错误密码、角色隔离、匿名拒绝、他人订单/地址访问拒绝、响应数据隔离、伪造身份拒绝、令牌轮换、退出撤销、过期拒绝、独立角色退出、来源检查、非法方法/JSON 拒绝、限流及数据库重开后持久化。
-
-业务测试保留了金额快照、付款重验库存、并发不超卖、付款/退款幂等、退货门槛、库存审计、管理权限、数据归属和 FAQ/人工客服等行为检查；原浏览器存储损坏测试改为「篡改旧存储不会影响服务端认证」。
-
-曾在 Windows Edge 全页导航中遇到一次 `ERR_SOCKET_NOT_CONNECTED`；单项复跑通过。Vite 开发模式下可出现 Element Plus 的 ResizeObserver 通知警告。生产构建保留已有后台包体积提示；这些不作为认证或交易成功证据。
-
-共享类型、API 契约和商品种子位于独立 `shared/domain/`，后端测试和运行不依赖前端安装。首次远端 CI 暴露过共享源码放在 Vue 目录引入的配置耦合，已通过该目录调整修复。
-
-首版 GitHub Actions 执行前后端验证、15 项完整浏览器回归及 4 项容器认证回归；当前流程已扩充传统电商回归。远端最终状态以对应提交的 Actions 结果为准。
-
-<!-- prettier-ignore-end -->
+首版验证范围和当时的故障记录见[认证首版验证记录](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/authentication.md#认证首版验证记录)。
 
 ## 当前扩展与首版边界
 

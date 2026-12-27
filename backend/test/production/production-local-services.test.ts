@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtempDisposable, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -46,9 +46,9 @@ it.runIf(Boolean(process.env.MAILPIT_SMTP_PORT && process.env.MAILPIT_API_URL))(
     vi.stubEnv("SMTP_PASSWORD", "");
     vi.stubEnv("SMTP_FROM", "ShopMate <shopmate@example.test>");
     const sql = openDatabase(":memory:");
-    isolated(sql);
-    const target = `${randomUUID()}@example.test`;
     try {
+      isolated(sql);
+      const target = `${randomUUID()}@example.test`;
       await sendVerification(
         { channel: "email", target, code: "738291", challengeId: randomUUID() },
         sql,
@@ -83,7 +83,10 @@ it.runIf(Boolean(process.env.MAILPIT_SMTP_PORT && process.env.MAILPIT_API_URL))(
 it.runIf(Boolean(process.env.S3MOCK_ENDPOINT))(
   "uploads images and a verified backup bundle to Adobe S3Mock and restores both",
   async () => {
-    const root = await mkdtemp(resolve(tmpdir(), "shopmate-s3mock-"));
+    await using fixture = await mkdtempDisposable(
+      resolve(tmpdir(), "shopmate-s3mock-"),
+    );
+    const root = fixture.path;
     vi.stubEnv("SHOP_MODE", "demo");
     vi.stubEnv("CONFIRM_RESTORE", "STOPPED_AND_BACKED_UP");
     vi.stubEnv("ASSET_STORAGE", "s3");
@@ -97,8 +100,8 @@ it.runIf(Boolean(process.env.S3MOCK_ENDPOINT))(
     vi.stubEnv("S3_PREFIX", "acceptance-" + randomUUID());
     vi.stubEnv("BACKUP_S3_PREFIX", "backups-" + randomUUID());
     const sql = openDatabase(resolve(root, "source.sqlite"));
-    isolated(sql);
     try {
+      isolated(sql);
       const provision = new S3Client(s3Config());
       try {
         await provision.send(

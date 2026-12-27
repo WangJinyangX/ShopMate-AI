@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  mkdtempSync,
+  mkdtempDisposableSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -27,9 +27,13 @@ function release(
     failBackup?: boolean;
     marker?: string;
     badHealth?: boolean;
+    failSettings?: boolean;
   } = {},
 ) {
-  const directory = mkdtempSync(join(tmpdir(), "shopmate-release-protocol-"));
+  using fixture = mkdtempDisposableSync(
+    join(tmpdir(), "shopmate-release-protocol-"),
+  );
+  const directory = fixture.path;
   const bin = join(directory, "bin"),
     state = join(directory, "state"),
     trace = join(directory, "trace.txt");
@@ -52,6 +56,7 @@ function release(
   if [[ "$*" == *--runtime* && "$RELEASE_FIXTURE_RUNTIME_FAIL" == 1 ]]; then exit 1; fi
   printf '{"ok":true}\\n'; exit 0
 fi
+if [[ "$RELEASE_FIXTURE_SETTINGS_FAIL" == 1 ]]; then exit 1; fi
 exec ${quote(process.execPath.replaceAll("\\", "/"))} "$@"`,
   );
   program(
@@ -126,6 +131,7 @@ if [[ "$RELEASE_FIXTURE_BAD_HEALTH" == 1 ]]; then printf '<html>unexpected proxy
         RELEASE_FIXTURE_CONTAINER: options.container === false ? "0" : "1",
         RELEASE_FIXTURE_RUNTIME_FAIL: options.failRuntime ? "1" : "0",
         RELEASE_FIXTURE_BACKUP_FAIL: options.failBackup ? "1" : "0",
+        RELEASE_FIXTURE_SETTINGS_FAIL: options.failSettings ? "1" : "0",
         RELEASE_FIXTURE_BAD_HEALTH: options.badHealth ? "1" : "0",
       },
     },
@@ -139,6 +145,14 @@ if [[ "$RELEASE_FIXTURE_BAD_HEALTH" == 1 ]]; then printf '<html>unexpected proxy
 }
 
 describe("production release script against isolated command protocols", () => {
+  it("fails before maintenance if reading the checked release settings fails", () => {
+    const result = release({ failSettings: true });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Could not read all release settings");
+    expect(result.trace).not.toContain("docker ");
+    expect(result.active).toBe(false);
+  });
+
   it("backs up stopped instances before startup and uses the checked proxy setting", () => {
     const result = release();
     expect(result.status, result.stderr).toBe(0);

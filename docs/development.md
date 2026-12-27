@@ -10,7 +10,7 @@
 
 直接运行正式镜像时，按 [README 的 Packages 入口](../README.md#快速部署) 在 `.env` 设置 `API_IMAGE`、`WEB_IMAGE`，执行 `docker compose pull api web` 和 `docker compose up -d --no-build --wait`，不需要本机编译。以下镜像源和 `build` 参数只用于源码构建；构建前将这两个镜像变量设回 `shopmate-ai-api:local`、`shopmate-ai-web:local`。
 
-标准 Dockerfile 支持构建参数 `ALPINE_MIRROR`，默认使用 Alpine 官方 CDN。本机遇到该 CDN 的 APK 索引 I/O 错误时，可在 `.env` 显式设置 `ALPINE_MIRROR=https://mirrors.aliyun.com/alpine`，再执行正常构建；该站列于 [Alpine 官方镜像列表](https://mirrors.alpinelinux.org/)。参数只替换源地址前缀，保留基础镜像对应发行版路径、包签名校验及安全更新，不自动切源或无限重试。CI 未配置该参数时仍使用默认 CDN。
+标准 Dockerfile 支持构建参数 `ALPINE_MIRROR`，默认使用 Alpine 官方 CDN。本机遇到该 CDN 的 APK 索引 I/O 错误时，可在 `.env` 显式设置 `ALPINE_MIRROR=https://mirrors.aliyun.com/alpine`，再执行正常构建；该站列于 [Alpine 官方镜像列表](https://mirrors.alpinelinux.org/)。参数只替换源地址前缀，保留基础镜像对应发行版路径、包签名校验及安全更新，不自动切源或无限重试。独立构建生产 HTTPS 入口时，使用 `docker build --build-arg ALPINE_MIRROR=https://mirrors.aliyun.com/alpine -f deploy/edge/Dockerfile -t shopmate-ai-edge:local .`。CI 未配置该参数时仍使用默认 CDN。
 
 若已定位 `npm ci` 的某个依赖下载持续 `ECONNRESET`，先核对具体 tarball URL、HTTPS 可达性和原锁文件的 integrity。两份 Dockerfile 另提供仅构建期的 `NPM_REGISTRY`，默认 `https://registry.npmjs.org`，可显式运行 `docker compose build --build-arg NPM_REGISTRY=https://registry.npmmirror.com`。它沿用 [npm 的 registry 覆盖规则](https://docs.npmjs.com/cli/v11/using-npm/config/#replace-registry-host)，不改写锁文件的版本、resolved 或 integrity，也不关闭 TLS 校验；锁文件原有非默认 registry URL 仍按 npm 规则处理。不要通过删除锁文件、关闭校验或无限重试掩盖下载问题。正常构建与 CI 不设置该参数时继续使用默认配置。
 
@@ -142,7 +142,7 @@ CI 使用 Trivy 扫描 API、Web 和生产 HTTPS 入口镜像中的系统包及�
 - 设置 `PLAYWRIGHT_DATABASE_PATH` 会覆盖本地测试库路径。[测试夹具](../frontend/e2e/fixtures.ts)会清空账号、会话等数据并重建测试数据，只能指定可丢弃的测试库。
 - 设置 `PLAYWRIGHT_BASE_URL` 后，[Playwright 配置](../frontend/playwright.config.ts)跳过自动启动，直接访问指定服务。确认目标是隔离环境后再运行，禁止指向日常或生产实例。
 
-外部容器写入验收必须使用独立项目、镜像标签、端口和数据卷，不能指向日常部署。完整命令、环境变量及边界见 [联合验收](archive/joint-acceptance.md)。日常环境只做健康与公开目录等只读检查。
+外部容器写入验收必须使用独立项目、镜像标签、端口和数据卷，不能指向日常部署。使用[应用验证工作流](../.github/workflows/validation.yml)中容器认证与交易、运营、维护和角色验收各步骤的启动参数与测试命令。日常环境只做健康与公开目录等只读检查。
 
 AI 改动在隔离容器运行 40 条协议契约和 18 条独立任务的合成回归。需要比较真实模型或复盘 API 日志用量时，使用 [AI 质量验证](ai-quality.md) 中的真实批次和汇总命令。
 

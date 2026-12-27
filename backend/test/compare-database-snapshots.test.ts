@@ -2,13 +2,19 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  readdirSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { initialDatabase, openDatabase } from "../src/database";
 import { createApp } from "../src/app";
 
+let fixture: ReturnType<typeof mkdtempDisposableSync>;
 let directory: string, baseline: string, migrated: string;
 const fileHash = (path: string) =>
   createHash("sha256").update(readFileSync(path)).digest("hex");
@@ -21,32 +27,34 @@ beforeAll(async () => {
   vi.stubEnv("ASSET_STORAGE", "local");
   vi.stubEnv("PAYMENT_CHANNELS", "");
   vi.stubEnv("PUBLIC_URL", "http://localhost:18086");
-  directory = mkdtempSync(join(tmpdir(), "shopmate-compare-cli-"));
+  fixture = mkdtempDisposableSync(join(tmpdir(), "shopmate-compare-cli-"));
+  directory = fixture.path;
   baseline = join(directory, "legacy-v4.sqlite");
   migrated = join(directory, "api-migrated.sqlite");
   const seed = initialDatabase();
   seed.version = 4;
-  const original = new DatabaseSync(baseline);
-  original.exec(`CREATE TABLE accounts(id TEXT PRIMARY KEY,username TEXT NOT NULL UNIQUE,name TEXT NOT NULL,role TEXT NOT NULL,password_hash TEXT NOT NULL,created_at INTEGER NOT NULL);
+  {
+    using original = new DatabaseSync(baseline);
+    original.exec(`CREATE TABLE accounts(id TEXT PRIMARY KEY,username TEXT NOT NULL UNIQUE,name TEXT NOT NULL,role TEXT NOT NULL,password_hash TEXT NOT NULL,created_at INTEGER NOT NULL);
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),expires_at INTEGER NOT NULL);
     CREATE TABLE state(id INTEGER PRIMARY KEY,data TEXT NOT NULL);`);
-  original.prepare("INSERT INTO state VALUES(1,?)").run(JSON.stringify(seed));
-  original
-    .prepare(
-      "INSERT INTO accounts VALUES('legacy-user','legacy_customer','隔离旧账号','user','unchanged-password-hash',1234)",
-    )
-    .run();
-  original
-    .prepare(
-      "INSERT INTO accounts VALUES('legacy-other','legacy_other','隔离其他账号','user','unchanged-other-hash',1235)",
-    )
-    .run();
-  original
-    .prepare(
-      "INSERT INTO sessions VALUES('synthetic-legacy-session-hash','legacy-user',4102444800000)",
-    )
-    .run();
-  original.close();
+    original.prepare("INSERT INTO state VALUES(1,?)").run(JSON.stringify(seed));
+    original
+      .prepare(
+        "INSERT INTO accounts VALUES('legacy-user','legacy_customer','隔离旧账号','user','unchanged-password-hash',1234)",
+      )
+      .run();
+    original
+      .prepare(
+        "INSERT INTO accounts VALUES('legacy-other','legacy_other','隔离其他账号','user','unchanged-other-hash',1235)",
+      )
+      .run();
+    original
+      .prepare(
+        "INSERT INTO sessions VALUES('synthetic-legacy-session-hash','legacy-user',4102444800000)",
+      )
+      .run();
+  }
   const beforeMigration = fileHash(baseline);
   copyFileSync(baseline, migrated);
   const sql = openDatabase(migrated);
@@ -89,7 +97,10 @@ beforeAll(async () => {
   }
   expect(fileHash(baseline)).toBe(beforeMigration);
 });
-afterAll(() => vi.unstubAllEnvs());
+afterAll(() => {
+  vi.unstubAllEnvs();
+  fixture.remove();
+});
 
 function copy(name: string, source = migrated, change?: string) {
   const path = join(directory, name + ".sqlite");

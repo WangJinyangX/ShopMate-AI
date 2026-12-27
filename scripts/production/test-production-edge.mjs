@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
-  mkdtempSync,
+  mkdtempDisposableSync,
   readFileSync,
   renameSync,
   writeFileSync,
@@ -28,7 +28,8 @@ assert(
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const output = resolve(options.output);
 mkdirSync(dirname(output), { recursive: true });
-const fixtures = mkdtempSync(join(dirname(output), ".edge-smoke-"));
+using workspace = mkdtempDisposableSync(join(dirname(output), ".edge-smoke-"));
+const fixtures = workspace.path;
 const maintenance = join(fixtures, "maintenance");
 mkdirSync(maintenance);
 const cert = join(fixtures, "cert.pem"),
@@ -76,6 +77,7 @@ writeFileSync(
   { flag: "wx" },
 );
 const project = `shopmate-edge-smoke-${randomUUID().slice(0, 8)}`;
+console.error(`Isolated edge project: ${project}`);
 const compose = {
   services: {
     web: {
@@ -217,11 +219,14 @@ try {
   failure = error;
 } finally {
   try {
-    writeFileSync(
-      join(fixtures, "containers.log"),
-      docker(["logs", "--no-color"]),
-      { flag: "wx" },
-    );
+    if (failure) {
+      const logs = docker(["logs", "--no-color"]);
+      if (logs)
+        writeFileSync(output + ".containers.log", logs, {
+          flag: "wx",
+          mode: 0o600,
+        });
+    }
   } catch (error) {
     failure ??= error;
   }
@@ -234,8 +239,8 @@ try {
     ok: !failure,
     image: options.image,
     webImage: options["web-image"],
+    project,
     sourceCaddyfile: "deploy/edge/Caddyfile",
-    fixtures,
     results,
     passed: results.length,
     boundary:
