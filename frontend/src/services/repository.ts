@@ -39,6 +39,7 @@ let sessions: Record<Role, Session | null> = { user: null, admin: null };
 let issue = "";
 let scope: Role = "user";
 let sequence = 0;
+let refreshes = 0;
 let hasSnapshot = false;
 let routePath = "/";
 let routeQuery: Record<string, unknown> = {};
@@ -281,6 +282,7 @@ export async function refreshState(role: Role = scope) {
   }
   scope = role;
   const current = ++sequence;
+  refreshes++;
   try {
     const value = await request<{
       db: Database;
@@ -488,14 +490,16 @@ export async function refreshState(role: Role = scope) {
       );
     }
     throw error;
+  } finally {
+    refreshes--;
   }
 }
 if (typeof window !== "undefined") {
-  window.setInterval(() => {
-    if (!document.hidden) void refreshState().catch(() => undefined);
-  }, 2_000);
-  window.addEventListener(
-    "focus",
-    () => void refreshState().catch(() => undefined),
-  );
+  // Background ticks must not invalidate a slow but still current snapshot.
+  const refreshWhenIdle = () => {
+    if (!refreshes && !document.hidden)
+      void refreshState().catch(() => undefined);
+  };
+  window.setInterval(refreshWhenIdle, 2_000);
+  window.addEventListener("focus", refreshWhenIdle);
 }

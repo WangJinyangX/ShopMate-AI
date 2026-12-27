@@ -9,9 +9,42 @@ import {
 } from "./repository";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setRouteScope("/", {});
 });
+it("keeps a slow explicit refresh current across focus events", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  const fetch = vi.fn().mockReturnValueOnce(pending);
+  vi.stubGlobal("fetch", fetch);
+  const snapshot = refreshState("user");
+  window.dispatchEvent(new Event("focus"));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const user = { id: "slow", name: "顾客", role: "user" };
+  resolve(
+    new Response(
+      JSON.stringify({ db: getDatabase(), sessions: { user, admin: null } }),
+    ),
+  );
+  await snapshot;
+  expect(getSession("user")).toEqual(user);
+  fetch.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        db: getDatabase(),
+        sessions: { user: null, admin: null },
+      }),
+    ),
+  );
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(() => expect(getSession("user")).toBeNull());
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 it("takes identity from the server and ignores old browser sessions", async () => {
   sessionStorage.setItem(
     "shopmate-ai:session:admin",

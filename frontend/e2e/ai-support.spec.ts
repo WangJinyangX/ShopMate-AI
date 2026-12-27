@@ -43,7 +43,11 @@ test("无会话和上下文时首次发送以空参数创建咨询，再保存�
 }) => {
   await login(page);
   let creations = 0;
-  await page.route("**/api/actions/createConversation", (route) => {
+  const creation = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/actions/createConversation", async (route) => {
+    creation.resolve();
+    await release.promise;
     creations++;
     expect(route.request().postDataJSON().args).toEqual([]);
     return route.continue();
@@ -51,7 +55,16 @@ test("无会话和上下文时首次发送以空参数创建咨询，再保存�
   await page.goto("/support");
   await page.getByLabel("输入咨询内容", { exact: true }).fill("配送需要多久？");
   await page.getByRole("button", { name: "发送消息", exact: true }).click();
+  await creation.promise;
+  try {
+    await expect(
+      page.getByLabel("输入咨询内容", { exact: true }),
+    ).not.toBeEditable();
+  } finally {
+    release.resolve();
+  }
   await expect(page.locator(".message-user")).toContainText("配送需要多久？");
+  await expect(page.getByLabel("输入咨询内容", { exact: true })).toBeEditable();
   await expect(page.locator(".message-assistant").last()).toBeVisible();
   await expect(page.getByLabel("输入咨询内容", { exact: true })).toHaveValue(
     "",

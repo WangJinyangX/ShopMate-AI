@@ -120,11 +120,29 @@ test("409 后加载最新值必须等待服务端读取，期间保留草稿", a
   await expect(reload).toBeDisabled();
   await expect(name).toHaveValue("冲突时保留的草稿");
   await expect.poll(() => held.length).toBe(1);
-  // A newer background poll must not discard the manual refresh result.
+  // A poll must not supersede an unfinished manual refresh.
   await page.clock.runFor(2100);
-  await expect.poll(() => held.length).toBeGreaterThanOrEqual(2);
+  expect(held).toHaveLength(1);
+  await expect(reload).toBeDisabled();
+  await expect(name).toHaveValue("冲突时保留的草稿");
   await held[0]!.continue();
   await expect(name).toHaveValue(remote.name);
-  await Promise.all(held.slice(1).map((route) => route.continue()));
+  await expect(
+    page.getByText("已加载最新设置，请重新编辑", { exact: true }),
+  ).toBeVisible();
+
+  // Verify the next tick actually reads a subsequent server revision.
+  const latest = (await readSnapshot(page.request, "admin")).db.settings;
+  const next = { ...latest, name: "下一轮同步的远端设置" };
+  const saved = await page.request.post("/api/actions/saveSettings", {
+    headers,
+    data: { args: [next, latest] },
+  });
+  expect(saved.ok()).toBe(true);
+  await page.clock.runFor(2000);
+  await expect.poll(() => held.length).toBe(2);
+  await expect(name).toHaveValue(remote.name);
+  await held[1]!.continue();
+  await expect(name).toHaveValue(next.name);
   await page.unroute("**/api/bootstrap?role=admin");
 });
