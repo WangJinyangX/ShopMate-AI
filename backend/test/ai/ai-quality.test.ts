@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // Scripts run under Node directly; no application build or credentials are needed.
@@ -382,10 +382,10 @@ describe("AI evaluation accounting", () => {
       JSON.parse(payload),
       Buffer.byteLength(payload),
     );
-    const file = join(
-      mkdtempSync(join(tmpdir(), "shopmate-eval-meter-")),
-      "ledger.json",
+    using fixture = mkdtempDisposableSync(
+      join(tmpdir(), "shopmate-eval-meter-"),
     );
+    const file = join(fixture.path, "ledger.json");
     const options = {
       maxRequests: 2,
       experiment: { maxRequests: 4, maxMicros: cost + 1 },
@@ -431,11 +431,13 @@ describe("AI evaluation accounting", () => {
 });
 
 describe("durable real-provider acceptance budget", () => {
-  const ledger = () =>
-    join(
-      mkdtempSync(join(tmpdir(), "shopmate-quality-budget-")),
-      "budget.json",
+  const ledger = () => {
+    const fixture = mkdtempDisposableSync(
+      join(tmpdir(), "shopmate-quality-budget-"),
     );
+    onTestFinished(() => fixture.remove());
+    return join(fixture.path, "budget.json");
+  };
   it("reserves failed/incomplete requests durably and preserves cap and deadline across restart", () => {
     const file = ledger(),
       first = createAcceptanceBudget(file, {

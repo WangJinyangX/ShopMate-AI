@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempDisposableSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -80,10 +80,10 @@ describe("durable AI service quotas", () => {
   it("keeps a shared cap across connections and close/reopen without resetting usage", () => {
     vi.stubEnv("AI_DAILY_PROVIDER_CALLS", "2");
     // Isolated OS-temp database, never a project data/backup path.
-    const path = join(
-      mkdtempSync(join(tmpdir(), "shopmate-budget-test-")),
-      "budget.sqlite",
+    using fixture = mkdtempDisposableSync(
+      join(tmpdir(), "shopmate-budget-test-"),
     );
+    const path = join(fixture.path, "budget.sqlite");
     let first = new DatabaseSync(path);
     const second = new DatabaseSync(path);
     try {

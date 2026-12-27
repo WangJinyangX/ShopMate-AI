@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -104,8 +104,10 @@ it("aggregates a history beyond SQLite's signed 64-bit SUM without rounding or o
 });
 
 it("shares one read-only child for concurrent requests while leaving the parent event loop responsive", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "shopmate-reconciliation-"));
-  const sql = openDatabase(join(folder, "history.sqlite"));
+  using folder = mkdtempDisposableSync(
+    join(tmpdir(), "shopmate-reconciliation-"),
+  );
+  const sql = openDatabase(join(folder.path, "history.sqlite"));
   try {
     transaction(sql, () => {
       const insert = sql.prepare(
@@ -162,12 +164,10 @@ it("shares one read-only child for concurrent requests while leaving the parent 
 });
 
 it("reports a failed worker explicitly and releases the single-flight slot", async () => {
-  const sql = new DatabaseSync(
-    join(
-      mkdtempSync(join(tmpdir(), "shopmate-reconciliation-invalid-")),
-      "empty.sqlite",
-    ),
+  using fixture = mkdtempDisposableSync(
+    join(tmpdir(), "shopmate-reconciliation-invalid-"),
   );
+  const sql = new DatabaseSync(join(fixture.path, "empty.sqlite"));
   try {
     const read = createReconciliationReader(sql);
     await expect(read()).rejects.toMatchObject({

@@ -1,9 +1,9 @@
+import { tmpdir } from "node:os";
 import express, { type ErrorRequestHandler } from "express";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import type { Server } from "node:http";
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { mkdtempDisposableSync } from "node:fs";
+import { join } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createSeed } from "../../../shared/domain/seed";
 import type { Database } from "../../../shared/domain/types";
@@ -35,7 +35,7 @@ const pii = {
   freeText: "注销验收甲售后私密说明",
   ip: "198.51.100.74",
 };
-let sql: DatabaseSync, server: Server, base: string, oldBytes: string;
+let sql: DatabaseSync, base: string, oldBytes: string;
 let failAfterAnonymize = false;
 const headers = {
   "Content-Type": "application/json",
@@ -100,7 +100,10 @@ function close(cookie: string) {
   );
 }
 
-beforeEach(async () => {
+beforeEach(async ({ onTestFinished }) => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
   vi.stubEnv("SHOP_MODE", "production");
   failAfterAnonymize = false;
   const seed = createSeed();
@@ -146,25 +149,25 @@ beforeEach(async () => {
     };
   });
   oldBytes = JSON.stringify(seed);
-  const parent = resolve(".e2e");
-  mkdirSync(parent, { recursive: true });
-  const path = join(
-    mkdtempSync(join(parent, "production-privacy-")),
-    "legacy.sqlite",
+  const fixture = mkdtempDisposableSync(
+    join(tmpdir(), "shopmate-production-privacy-"),
   );
-  // Keep the generated legacy fixture for inspecting the migration and redaction evidence.
-  const original = new DatabaseSync(path);
-  original.exec(`CREATE TABLE accounts(id TEXT PRIMARY KEY,username TEXT,name TEXT,role TEXT,password_hash TEXT,created_at INTEGER);
+  onTestFinished(() => fixture.remove());
+  const path = join(fixture.path, "legacy.sqlite");
+  {
+    using original = new DatabaseSync(path);
+    original.exec(`CREATE TABLE accounts(id TEXT PRIMARY KEY,username TEXT,name TEXT,role TEXT,password_hash TEXT,created_at INTEGER);
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,account_id TEXT,expires_at INTEGER);
     CREATE TABLE state(id INTEGER PRIMARY KEY,data TEXT);`);
-  original.prepare("INSERT INTO state VALUES(1,?)").run(oldBytes);
-  const hash = await hashPassword(password);
-  for (const user of seed.users)
-    original
-      .prepare("INSERT INTO accounts VALUES(?,?,?,?,?,?)")
-      .run(user.id, user.username, user.name, "user", hash, 1);
-  original.close();
+    original.prepare("INSERT INTO state VALUES(1,?)").run(oldBytes);
+    const hash = await hashPassword(password);
+    for (const user of seed.users)
+      original
+        .prepare("INSERT INTO accounts VALUES(?,?,?,?,?,?)")
+        .run(user.id, user.username, user.name, "user", hash, 1);
+  }
   sql = openDatabase(path);
+  onTestFinished(() => sql.close());
   expect(stateBytes()).toBe(oldBytes);
   ensureRuntimeSchema(sql);
   ensureAccountSchema(sql);
@@ -217,15 +220,13 @@ beforeEach(async () => {
       .status(error.status ?? 500)
       .json({ message: error.message, code: error.code });
   app.use(errorHandler);
-  server = app.listen(0, "127.0.0.1");
+  const server = app.listen(0, "127.0.0.1");
+  onTestFinished(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((done) => server.close(() => done()));
+  });
   await new Promise<void>((done) => server.once("listening", done));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-});
-afterEach(async () => {
-  server.closeAllConnections();
-  await new Promise<void>((done) => server.close(() => done()));
-  sql.close();
-  vi.unstubAllEnvs();
 });
 
 describe("legacy production account privacy through HTTP", () => {

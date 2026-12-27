@@ -1,9 +1,10 @@
+import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import type { Server } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { mkdtempDisposableSync } from "node:fs";
+import { join } from "node:path";
 import { generate } from "otplib";
 import { createApp } from "../../src/app";
 import { createAccount, tokenHash } from "../../src/auth";
@@ -295,9 +296,10 @@ describe("account security regressions through the real HTTP app", () => {
     const history = sql
       .prepare("SELECT * FROM merchant_policy_versions ORDER BY kind,version")
       .all();
-    const parent = resolve(".e2e");
-    mkdirSync(parent, { recursive: true });
-    const directory = mkdtempSync(join(parent, "policy-history-"));
+    using fixture = mkdtempDisposableSync(
+      join(tmpdir(), "shopmate-policy-history-"),
+    );
+    const directory = fixture.path;
     const backup = join(directory, "policy.sqlite");
     const manifest = await backupDatabase(sql, backup);
     expect(manifest.counts.merchant_policy_versions).toBe(history.length);
