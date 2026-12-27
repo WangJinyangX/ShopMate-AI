@@ -23,11 +23,4 @@
 
 2026-12-13 在隔离环境用 v0.3.0 候选源码和前端构建采集[商城首页](screenshots/v030-storefront.jpg)、[商品对比](screenshots/v030-guide.jpg)、[加购确认](screenshots/v030-confirm.jpg)、[经营概览](screenshots/v030-dashboard.jpg)、[多仓履约](screenshots/v030-warehouse.jpg)和[客服知识库](screenshots/v030-knowledge.jpg)。浏览器直接截取演示商品和合成业务数据，客服消息由自动化测试服务提供。真实模型评测单独进行。
 
-2026-11-10，使用公开 Linux/amd64 v0.1.4 API/Web 镜像（源码 Tag `v0.1.4`，提交 `355ba72d8dbe1ad1e7a6e3210114663e602eb7a0`）在独立 Compose 项目中新建演示数据，实际浏览器采集：
-
-- [商城首页](screenshots/v014-storefront.jpg)：种子商品、分类与浏览入口。
-- [商品管理](screenshots/v014-admin-products.jpg)：合成管理员登录后的演示商品、售价与库存；没有真实账号、凭据或业务数据。
-
-截图未合成或改写业务状态；采集时采用减少动态效果设置并等待图片载入，仅编码为 JPEG。界面为项目代码生成；其中商品照片继续适用上面的独立署名与许可。旧版本截图继续保留，不能视为本次重新验收。
-
-2026-11-22 使用公开 Linux/amd64 v0.1.6 API/Web 镜像，在独立 Compose 项目中采集[商品规格筛选](screenshots/v016-catalogue.jpg)。画面展示种子商品、最高价筛选、仅看有货及匹配规格，使用浏览器直接截图并编码为 JPEG。照片沿用上述署名与许可。
+[早期截图与许可说明](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/assets.md#版本运行截图)保留在原提交。

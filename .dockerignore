@@ -4,7 +4,6 @@
 **/test-results
 **/test-results-*
 **/playwright-report
-.taste-skill
 **/.env*
 **/.local
 **/AGENTS.md

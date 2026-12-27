@@ -4,7 +4,6 @@ frontend/dist/
 frontend/test-results/
 frontend/test-results-*/
 frontend/playwright-report/
-.taste-skill/
 /compose.override.yaml
 .env
 .env.*
@@ -18,9 +17,4 @@ backend/.e2e/
 backups/
 .delivery/
 .workbuddy/
-# 保护旧版 capture.mjs 留在历史检出中的本地预览图
-docs/screenshots/product.png
-docs/screenshots/admin-desktop.png
-docs/screenshots/admin-mobile.png
-docs/screenshots/admin-products.png
 .DS_Store

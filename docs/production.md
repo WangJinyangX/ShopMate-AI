@@ -2,7 +2,7 @@
 
 本指南对应 Linux、Docker Compose、单 API、单 SQLite 数据库。生产配置独立于本机演示配置；所有命令从仓库根目录运行。请先读[供应商接入指南](integrations.md)。商户产品、云账号和公网接收端按接入清单完成实网验收。
 
-从 v0.3.0 升级时，将外部部署命令中的生产编排路径更新为 `deploy/compose/compose.production.yaml`，预检与发布脚本改从 `scripts/production/` 调用。生产编排独立使用，路径相对该编排所在目录解析。若自行设置 `PRODUCTION_ENV_FILE` 或 `ALERTMANAGER_CONFIG_PATH`，请使用绝对路径。保持原项目名和数据卷，启动前用 `docker compose config` 在本机核对挂载。解析结果可能含密钥，请勿上传。
+从 v0.3.0 升级时，将外部部署命令中的生产编排路径更新为 `deploy/compose/compose.production.yaml`，预检与发布脚本改从 `scripts/production/` 调用。生产编排独立使用，路径相对该编排所在目录解析。若自行设置 `PRODUCTION_ENV_FILE` 或 `ALERTMANAGER_CONFIG_PATH`，请使用绝对路径。保持原项目名和数据卷，启动前用 `docker compose --env-file .env.production -f deploy/compose/compose.production.yaml config` 在本机核对挂载。解析结果可能含密钥，请勿上传。
 
 ## 准备配置与目录
 
@@ -117,7 +117,7 @@ docker compose --env-file .env.production -f deploy/compose/compose.production.y
 5. 通过发布脚本执行维护、备份、排空、启动和运行核验；核对公网健康、登录/MFA、订单读取及当前接入状态。首轮真实渠道联调单独记录扣款、通知、退款、物流和收件结果。
 6. 检查内部监控只读访问、任务积压、备份和告警接收；真实远端副本及跨主机恢复必须另行演练。将完成项、失败、回退前提和最终运行或停止状态写入发布记录。
 
-升级方式见 [v0.3.2 发布说明](releases/release-v0.3.2.md)，可用镜像和发布核验见 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases)。历次本地和隔离验收见[文档验收导航](README.md#验收报告与证据)，漏洞报告流程见 [SECURITY](../SECURITY.md)。
+升级方式见 [v0.3.3 发布说明](releases/release-v0.3.3.md)，可用镜像和发布核验见 [GitHub Releases](https://github.com/WangJinyangX/ShopMate-AI/releases)。历次本地和隔离验收见[文档验收导航](README.md#验收报告与证据)，漏洞报告流程见 [SECURITY](../SECURITY.md)。
 
 ## 开发验证入口
 
@@ -127,4 +127,4 @@ docker compose --env-file .env.production -f deploy/compose/compose.production.y
 
 生产浏览器验证先构建 `frontend/dist`，再在 `frontend/` 执行 `npx playwright test --config playwright.production.config.ts`。专用配置启动仅监听回环的 HTTPS 内存数据库夹具，使用合成身份、密钥和边界服务，不读取实际 `.env`；仅此测试配置允许自签名证书。普通浏览器套件不运行这些生产夹具用例。
 
-容量回归沿用[稳定性专项的隔离与造数流程](acceptance/stability-hardening.md#复跑)。新增 `STABILITY_PROFILE=production-baseline` 仅选择一档 20 并发、600 秒、无额外思考时间；未设置时保留原完整阶段，不能同时开启 `STABILITY_SMOKE`。仍需独立 `shopmate-reliability-*` 项目、1809x 端口、万笔历史订单和 50 个合成工作账号，并核对日志、资源、备份窗口及只读守恒结果。该负载使用模拟交易与隔离故障模型，结果按此请求组成和部署环境记录。
+容量回归沿用[稳定性专项的隔离与造数流程](load-testing.md#复跑)。新增 `STABILITY_PROFILE=production-baseline` 仅选择一档 20 并发、600 秒、无额外思考时间；未设置时保留原完整阶段，不能同时开启 `STABILITY_SMOKE`。仍需独立 `shopmate-reliability-*` 项目、1809x 端口、万笔历史订单和 50 个合成工作账号，并核对日志、资源、备份窗口及只读守恒结果。该负载使用模拟交易与隔离故障模型，结果按此请求组成和部署环境记录。

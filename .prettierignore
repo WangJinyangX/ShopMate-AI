@@ -1,8 +1,4 @@
-# Historical reports, measurements, test inputs and public third-party files.
-/docs/archive/
-/docs/acceptance/
-/docs/releases/
-/docs/qa/
+# Binary screenshots, test inputs and third-party material.
 /docs/screenshots/
 /backend/test/fixtures/**
 !/backend/test/fixtures/ai/
@@ -17,7 +13,6 @@ playwright-report/
 __pycache__/
 backups/
 .delivery/
-.taste-skill/
 backend/data/
 backend/.e2e/
 package-lock.json

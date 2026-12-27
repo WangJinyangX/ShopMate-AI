@@ -176,21 +176,21 @@ node --import tsx scripts/migration-rehearsal.ts ../.delivery/release-YYYYMMDD/b
 $env:ADMIN_PASSWORD = 'AcceptanceOnly123!'
 $env:APP_PORT = '18088'
 $env:APP_ORIGINS = 'http://127.0.0.1:18088'
-$env:ACCEPTANCE_TAG = 'capacity-check'
+$env:ACCEPTANCE_TAG = 'capacity-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
 $env:ACCEPTANCE_LEGACY_COMMANDS = 'false'
 $env:VCS_REF = git rev-parse HEAD
-# 用本次独立的新项目名替换该值。万笔数据集使用另一项目、18089端口和 LOAD_HISTORY=10000。
-$capacityProject = 'shopmate-reliability-capacity-new'
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml build
+# 在独立终端清除供应商配置，先核实端口、项目、卷和镜像标签均未使用。万笔数据集使用另一项目、18089端口和 LOAD_HISTORY=10000。
+$capacityProject = 'shopmate-reliability-' + $env:ACCEPTANCE_TAG
+docker compose --env-file .env.example -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml build
 $env:LOAD_TEST_ALLOWED = '1'
 $env:LOAD_HISTORY = '0'
 $env:LOAD_PASSWORD = 'LoadAcceptance123!'
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/load/seed-load.ts
-docker compose -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
+docker compose --env-file .env.example -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml run --rm --no-deps -e LOAD_TEST_ALLOWED -e LOAD_HISTORY -e LOAD_PASSWORD api node --import tsx scripts/load/seed-load.ts
+docker compose --env-file .env.example -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --wait
 $env:LOAD_BASE_URL = 'http://127.0.0.1:18088'
 $env:LOAD_SECONDS = '600'
 $env:LOAD_CONTAINER = "$capacityProject-api-1"
-$env:LOAD_REPORT = '.delivery/capacity-small.json'
+$env:LOAD_REPORT = ".delivery/$capacityProject.json"
 node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/load/load.ts
 ```
 
@@ -204,7 +204,7 @@ node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/accepta
 
 故障报告与 `stability-load.ts` 的稳定性报告分别按既有 v1 结构契约校验。报告目录和文件名仍由本机操作者选择（含有效的现有文件符号链接），不使用响应数据指定写入位置；未知字段或无效结构不覆盖上一份有效报告，正常计数、阶段结果及必要诊断仍完整保留。POSIX 新建报告目录与文件分别采用 0700、0600；Windows 继承操作者选择的目录 ACL，不自动变更其权限。
 
-保留原始报告和退出状态后，可 `docker compose -p <本次验收项目> -f compose.yaml -f deploy/compose/compose.acceptance.yaml stop` 释放资源。不要把验收项目名替换为日常项目后执行造数或故障命令。
+无论成功、失败或中断，先保存必要结果及退出状态。核对项目标签和挂载，确认卷由本次创建且仅含测试数据后，用 `docker compose --env-file .env.example -p $capacityProject -f compose.yaml -f deploy/compose/compose.acceptance.yaml down --volumes` 清理本次容量项目。故障项目使用其独立的项目名和配置执行同样清理。核对独占镜像标签和宿主文件后按[结束与清理](load-testing.md#结束与清理)处理。禁止用于日常项目。
 
 ## 恢复范围与关联校验
 

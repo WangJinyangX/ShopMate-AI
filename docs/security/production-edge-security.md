@@ -6,7 +6,7 @@
 
 2026-11-12 历史记录：下文零发现与 Go 1.27.3 的运行结果属于 2026-11-10 验证。随后 CI 发现 Go 标准库 CVE-2026-97054，当轮构建输入更新至固定摘要的 Go 1.27.4，具体边界见文末增补。
 
-2026-11-22 补充：v0.1.6 的生产入口构建把 Alpine `libcrypto3` 和 `libssl3` 升到至少 3.5.9-r1，覆盖发布候选扫描在这两个包中发现的 5 个 CVE。构建继续校验 Go 模块，包含 OpenTelemetry `sdk/log` v1.47.0 和 `klauspost/compress` v1.20.4。Web 的 Nginx 更新独立随 API/Web 发布。参见 [Alpine v3.24 安全数据库](https://secdb.alpinelinux.org/v3.24/main.json)和 [v0.1.6 说明](../releases/release-v0.1.6.md)。
+2026-11-22 补充：v0.1.6 的生产入口构建把 Alpine `libcrypto3` 和 `libssl3` 升到至少 3.5.9-r1，覆盖发布候选扫描在这两个包中发现的 5 个 CVE。构建继续校验 Go 模块，包含 OpenTelemetry `sdk/log` v1.47.0 和 `klauspost/compress` v1.20.4。Web 的 Nginx 更新独立随 API/Web 发布。参见 [Alpine v3.24 安全数据库](https://secdb.alpinelinux.org/v3.24/main.json)和 [v0.1.6 说明](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.1.6.md)。
 
 ## 最小修复输入
 
