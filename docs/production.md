@@ -6,7 +6,7 @@
 
 ## 准备配置与目录
 
-宿主机需要 Docker Engine、支持 `--wait` 的 Docker Compose、Node.js 24、Bash、OpenSSL 和 curl。准备域名及 DNS，公网开放 80/443；API、Nginx 和监控服务不发布宿主机端口。Caddy 负责 HTTPS 签发、续期和 HTTP 跳转，详见[官方说明](https://caddyserver.com/docs/automatic-https)。
+宿主机需要 Docker Engine、支持 `--wait` 的 Docker Compose、Node.js 24、Bash 4.4 或更新版本、OpenSSL 和 curl。准备域名及 DNS，公网开放 80/443；API、Nginx 和监控服务不发布宿主机端口。Caddy 负责 HTTPS 签发、续期和 HTTP 跳转，详见[官方说明](https://caddyserver.com/docs/automatic-https)。
 
 ```sh
 cp -n .env.production.example .env.production

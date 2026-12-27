@@ -8,19 +8,28 @@ fi
 task_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 task_env="$(realpath -- "${1:-$task_root/.env.production}")"
 export PRODUCTION_ENV_FILE="$task_env"
-# Parse dotenv with Node, never source it as shell code.
-read_setting() {
-  node --input-type=module -e 'import {readFileSync} from "node:fs"; import {parseEnv} from "node:util"; process.stdout.write(parseEnv(readFileSync(process.argv[1],"utf8"))[process.argv[2]] ?? "")' "$task_env" "$1"
-}
 node "$task_root/scripts/production/production-preflight.mjs" "$task_env" --skip-docker
-# Match preflight's dotenv values instead of conflicting host interpolation values.
-for task_setting in API_IMAGE WEB_IMAGE CADDY_IMAGE VCS_REF PUBLIC_URL DOMAIN ACME_EMAIL SECRETS_PATH PRODUCTION_STATE_PATH BACKUP_PATH ASSET_PATH PROXY_SUBNET PROXY_DYNAMIC_RANGE CADDY_IP PROMETHEUS_IMAGE ALERTMANAGER_IMAGE ALERTMANAGER_CONFIG_PATH; do
-  export "$task_setting=$(read_setting "$task_setting")"
+# Read the allowlist in one pass. NUL separators preserve empty and multiline
+# values without evaluating dotenv text as shell input.
+task_settings=(API_IMAGE WEB_IMAGE CADDY_IMAGE VCS_REF PUBLIC_URL DOMAIN ACME_EMAIL SECRETS_PATH PRODUCTION_STATE_PATH BACKUP_PATH ASSET_PATH PROXY_SUBNET PROXY_DYNAMIC_RANGE CADDY_IP PROMETHEUS_IMAGE ALERTMANAGER_IMAGE ALERTMANAGER_CONFIG_PATH COMPOSE_PROJECT_NAME)
+mapfile -d '' -t task_values < <(node --input-type=module -e '
+  import {readFileSync} from "node:fs";
+  import {parseEnv} from "node:util";
+  const env = parseEnv(readFileSync(process.argv[1], "utf8"));
+  for (const name of process.argv.slice(2))
+    process.stdout.write((env[name] ?? "") + "\0");
+' "$task_env" "${task_settings[@]}")
+if (( ${#task_values[@]} != ${#task_settings[@]} )); then
+  printf '%s\n' 'Could not read all release settings.' >&2
+  exit 1
+fi
+for task_index in "${!task_settings[@]}"; do
+  export "${task_settings[task_index]}=${task_values[task_index]}"
 done
-task_project="$(read_setting COMPOSE_PROJECT_NAME)"
-task_state="$(read_setting PRODUCTION_STATE_PATH)"
-task_public="$(read_setting PUBLIC_URL)"
-task_revision="$(read_setting VCS_REF)"
+task_project="$COMPOSE_PROJECT_NAME"
+task_state="$PRODUCTION_STATE_PATH"
+task_public="$PUBLIC_URL"
+task_revision="$VCS_REF"
 case "$task_state" in /*) ;; *) printf '%s\n' 'PRODUCTION_STATE_PATH must be absolute' >&2; exit 1 ;; esac
 if [[ "$task_state" == / ]]; then exit 1; fi
 task_compose=(docker compose --env-file "$task_env" -p "$task_project" -f "$task_root/deploy/compose/compose.production.yaml")
@@ -48,7 +57,7 @@ if [[ "${2:-}" == --resume ]]; then
 else
   # Pull first so a failed download does not interrupt the running store.
   for task_image_setting in API_IMAGE WEB_IMAGE CADDY_IMAGE; do
-    task_image="$(read_setting "$task_image_setting")"
+    task_image="${!task_image_setting}"
     if ! docker image inspect "$task_image" > /dev/null 2>&1; then
       docker pull "$task_image"
     fi

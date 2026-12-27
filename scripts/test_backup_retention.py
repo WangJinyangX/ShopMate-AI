@@ -5,11 +5,37 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from retain_latest_backup import choose_backups
+from retain_latest_backup import choose_backups, record_run
 from windows_recycle import checked_path
 
 
 class RetentionSafetyTests(unittest.TestCase):
+    def test_repeated_diagnostics_are_bounded_and_recycle_receipts_survive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            log = root / "events.jsonl"
+            for attempt in range(3):
+                record_run(log, root, {"at": attempt, "error": "invalid pair"})
+                record_run(log, root / "other", {"retainedUnverified": ["pending"]})
+            self.assertFalse(log.exists())
+            latest = list(root.glob("latest-*.json"))
+            self.assertEqual(len(latest), 2)
+            self.assertIn(
+                {"at": 2, "error": "invalid pair"},
+                [json.loads(p.read_bytes()) for p in latest],
+            )
+            receipts = [{"recycled": [name]} for name in ("old", "older")]
+            for result in receipts:
+                record_run(log, root, result)
+            record_run(log, root, {"retainedUnverified": []})
+            self.assertEqual(
+                [json.loads(line) for line in log.read_bytes().splitlines()], receipts
+            )
+            self.assertIn(
+                {"retainedUnverified": []}, [json.loads(p.read_bytes()) for p in latest]
+            )
+            self.assertFalse(list(root.glob("*.tmp")))
+
     def test_missing_or_invalid_latest_pair_preserves_previous_valid_recovery_point(
         self,
     ):
