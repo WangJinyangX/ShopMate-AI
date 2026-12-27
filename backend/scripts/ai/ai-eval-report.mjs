@@ -1,6 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
+import { summarizeQuality } from "./ai-quality-cases.mjs";
+import { validateReportDocument } from "../private-report-schema.mjs";
 import { randomUUID } from "node:crypto";
 import {
   completeRetrieval,
@@ -32,6 +35,7 @@ function percentile(sorted, fraction) {
 function failureType(row) {
   if (!row || row.error) return "execution";
   if (row.runError) return row.runError;
+  if (row.runStatus === "failed") return "execution";
   if (row.degraded?.length) return "retrieval_degraded";
   if (!row.ok) {
     if (row.trace?.tools.some((tool) => !tool.ok)) return "tool";
@@ -74,6 +78,16 @@ function summarizeArm([full, ...repeat]) {
     ),
   );
   return {
+    passesThresholds:
+      criticalAllPass === criticalCaseIds.length &&
+      full.summary.resolutionRate >= 0.9 &&
+      !sideEffects.length &&
+      !full.retrieval.degraded.length &&
+      [full, ...repeat].every((report) =>
+        report.cases.every(
+          (row) => !row.error && row.runStatus === "completed",
+        ),
+      ),
     model: full.models.LLM_MODEL_ID,
     metrics: full.summary,
     initialCost: full.cost,
@@ -114,9 +128,21 @@ export function compareReports(baseline, candidate) {
     )
       throw Error("FULL_AND_TWO_REPEAT_REPORTS_REQUIRED");
     for (const [index, report] of arm.entries()) {
+      validateReportDocument("quality-v2", report);
       const ids = index ? criticalCaseIds : caseIds;
       if (
         report.providerKind !== "real" ||
+        report.mode !== "live" ||
+        !report.models.LLM_MODEL_ID?.trim() ||
+        report.cases.some(
+          (row) =>
+            row.expected.answerable !==
+              holdoutCases.find((item) => item.id === row.id)?.expected
+                .answerable ||
+            (row.ok &&
+              (!row.checks.length || row.checks.some((check) => !check.ok))),
+        ) ||
+        !isDeepStrictEqual(report.summary, summarizeQuality(report.cases)) ||
         report.suite !== "holdout" ||
         !report.revision ||
         !report.imageId ||
@@ -165,17 +191,11 @@ export function compareReports(baseline, candidate) {
     };
   });
   const releaseGate =
-    a.criticalAllPass === criticalCaseIds.length &&
-    a.metrics.resolutionRate >= 0.9 &&
-    !a.sideEffects.length &&
-    !b.sideEffects.length &&
-    a.retrieval.degraded.length === 0 &&
-    b.retrieval.degraded.length === 0 &&
-    [...baseline, ...candidate].every((report) =>
-      report.cases.every((row) => !row.error),
-    );
+    a.passesThresholds &&
+    b.passesThresholds &&
+    !tasks.some((task) => task.change === "regressed");
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: reference.revision,
     imageId: reference.imageId,
     priceBook,
