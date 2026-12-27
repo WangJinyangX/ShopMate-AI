@@ -188,4 +188,42 @@ test("结算展示跨仓包裹，管理员分别发货，顾客逐包确认收�
   await expect(
     page.getByRole("heading", { name: "包裹 2 · 已发货" }),
   ).toBeVisible();
+
+  const detail = async () => {
+    const response = await page.request.get(
+      "/api/collections/orders?role=user&id=" + orderId,
+    );
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const item = (await detail()).items[0].items[0];
+  await action(page, "requestAfterSale", orderId, "退货退款", "整包寄回", [
+    { orderItemId: item.id, quantity: 2 },
+  ]);
+  const sale = (await detail()).related.afterSales[0];
+  await action(page, "processAfterSale", sale.id, "approve");
+  await action(
+    page,
+    "submitReturn",
+    sale.id,
+    "物流",
+    "RETURN-1",
+    sale.returnParcels[0].id,
+  );
+  await action(
+    page,
+    "processAfterSale",
+    sale.id,
+    "receive",
+    "",
+    sale.returnParcels[0].id,
+  );
+  await action(page, "processAfterSale", sale.id, "refund");
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "包裹 1 · 已退款" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "确认此包裹收货" }),
+  ).toHaveCount(1);
 });

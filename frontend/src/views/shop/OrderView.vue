@@ -5,6 +5,7 @@ import { useShop } from "../../stores/shop";
 import { api } from "../../services/api";
 import {
   isActiveAfterSale,
+  isParcelRefunded,
   money,
   dateTime,
   orderStatusLabel,
@@ -86,6 +87,9 @@ function toggleAfterSale() {
 watch(
   () => order.value?.id,
   () => {
+    showForm.value = false;
+    reason.value = "不再需要";
+    description.value = "";
     for (const i of order.value?.items ?? [])
       quantities[i.id] = i.quantity - i.refundedQuantity;
   },
@@ -274,7 +278,13 @@ async function request() {
           >
             <h3>
               包裹 {{ index + 1 }} ·
-              {{ parcel.receivedAt ? "已收货" : "已发货" }}
+              {{
+                isParcelRefunded(parcel, order.id, shop.db.afterSales)
+                  ? "已退款"
+                  : parcel.receivedAt
+                    ? "已收货"
+                    : "已发货"
+              }}
             </h3>
             <p>{{ parcel.carrier }} · {{ parcel.tracking }}</p>
             <ul>
@@ -285,7 +295,11 @@ async function request() {
             </ul>
             <p class="secondary">{{ dateTime(parcel.shippedAt) }}</p>
             <button
-              v-if="!parcel.receivedAt && order.status !== 'refunded'"
+              v-if="
+                !parcel.receivedAt &&
+                order.status !== 'refunded' &&
+                !isParcelRefunded(parcel, order.id, shop.db.afterSales)
+              "
               class="button button-secondary"
               :disabled="busy"
               @click="confirmParcel(order.id, parcel.id)"
@@ -295,6 +309,7 @@ async function request() {
           </div>
           <ShipmentTracking
             v-if="order.transactionMode === 'production'"
+            :key="[order.id, order.parcels?.length].join('-')"
             :order-id="order.id"
           />
         </section>
@@ -315,6 +330,7 @@ async function request() {
           </p>
           <ShipmentTracking
             v-if="order.transactionMode === 'production'"
+            :key="[order.id, order.parcels?.length].join('-')"
             :order-id="order.id"
           />
         </section>
@@ -359,7 +375,7 @@ async function request() {
           <p>
             {{
               order.status === "paid"
-                ? "未发货订单审核通过后可退款。"
+                ? "优先退未发货的商品，已发货部分需寄回并由商家签收。"
                 : "已发货订单需审核通过并确认退货收货后退款。"
             }}
           </p>

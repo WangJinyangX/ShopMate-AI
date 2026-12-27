@@ -410,6 +410,27 @@ export const orderLabels: Record<OrderStatus, string> = {
   cancelled: "已取消",
   refunded: "已退款",
 };
+export function isParcelRefunded(
+  parcel: Parcel,
+  orderId: string,
+  sales: AfterSale[],
+) {
+  const quantities = new Map<string, number>();
+  for (const sale of sales) {
+    if (sale.orderId !== orderId || sale.status !== "refunded") continue;
+    for (const line of sale.lines)
+      for (const part of line.fulfillments ?? [])
+        if (part.parcelId === parcel.id)
+          quantities.set(
+            part.allocationId,
+            (quantities.get(part.allocationId) ?? 0) + part.quantity,
+          );
+  }
+  return parcel.lines.every(
+    (line) => quantities.get(line.allocationId) === line.quantity,
+  );
+}
+
 export const isActiveAfterSale = (status: AfterSaleStatus) =>
   status !== "rejected" && status !== "refunded" && status !== "cancelled";
 
