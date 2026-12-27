@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { DatabaseSync, backup } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -16,6 +17,8 @@ import {
   constants,
   rmdirSync,
   statSync,
+  lstatSync,
+  fstatSync,
 } from "node:fs";
 import { resolve, dirname, basename, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -249,6 +252,14 @@ export function inspectBackup(
   path: string,
   options: { temporaryId?: string } = {},
 ): BackupManifest {
+  return inspectSnapshot(path, options, false).manifest;
+}
+
+function inspectSnapshot(
+  path: string,
+  options: { temporaryId?: string },
+  checkDailyAssets: boolean,
+) {
   const manifest = JSON.parse(
     readFileSync(manifestPath(path), "utf8"),
   ) as BackupManifest;
@@ -286,7 +297,13 @@ export function inspectBackup(
     ] as const)
       if (JSON.stringify(manifest[key]) !== JSON.stringify(details[key]))
         throw new Error(`备份摘要不匹配: ${key}`);
-    return manifest;
+    return {
+      manifest,
+      assets:
+        checkDailyAssets && manifest.reason === "daily"
+          ? dailyAssetFiles(path, staged, manifest.sha256)
+          : [],
+    };
   } finally {
     cleanBackupScratch(temporaryId);
   }
@@ -449,6 +466,97 @@ export async function backupDatabase(
   }
 }
 
+export const localAssetManifest = z
+  .object({
+    format: z.literal(1),
+    snapshotSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    items: z.array(
+      z.object({
+        id: z.uuid(),
+        path: z.string().regex(/^[a-f0-9-]{36}\.webp$/),
+        sha256: z.string().regex(/^[a-f0-9]{64}$/),
+        bytes: z.number().int().positive(),
+      }),
+    ),
+  })
+  .strict();
+
+function readDailyAssetManifest(index: string) {
+  // O_NOFOLLOW is unavailable on Windows. Verify the directory entry against
+  // the open descriptor on all platforms and read from that same descriptor.
+  const fd = openSync(
+    index,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const opened = fstatSync(fd);
+    const entry = lstatSync(index);
+    if (!entry.isFile() || entry.dev !== opened.dev || entry.ino !== opened.ino)
+      throw new Error("BACKUP_ASSET_SIDECAR_MISMATCH");
+    return localAssetManifest.parse(JSON.parse(readFileSync(fd, "utf8")));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// A daily recovery point includes all local images named by this exact snapshot.
+// Unexpected files or links put the whole set outside automatic retention.
+function dailyAssetFiles(path: string, staged: string, hash: string): string[] {
+  const sql = new DatabaseSync(staged, { readOnly: true });
+  const directory = path + ".assets";
+  try {
+    const rows = sql
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='external_assets'",
+      )
+      .get()
+      ? sql
+          .prepare(
+            "SELECT id, bytes, sha256 FROM external_assets WHERE status='ready' AND storage='local' ORDER BY id",
+          )
+          .all()
+      : [];
+    const dir = lstatSync(directory, { throwIfNoEntry: false });
+    if (!dir && !rows.length) return [];
+    if (
+      !dir?.isDirectory() ||
+      readdirSync(directory).length !== rows.length + 1
+    )
+      throw new Error("BACKUP_ASSET_MANIFEST_INCOMPLETE");
+    const index = join(directory, "manifest.json");
+    const manifest = readDailyAssetManifest(index);
+    if (
+      manifest.snapshotSha256 !== hash ||
+      manifest.items.length !== rows.length
+    )
+      throw new Error("BACKUP_ASSET_SIDECAR_MISMATCH");
+    const files = rows.map((row, i) => {
+      const item = manifest.items[i];
+      if (
+        typeof row.id !== "string" ||
+        !/^[a-f0-9-]{36}$/.test(row.id) ||
+        item.id !== row.id ||
+        item.path !== row.id + ".webp" ||
+        item.sha256 !== row.sha256 ||
+        item.bytes !== row.bytes
+      )
+        throw new Error("BACKUP_ASSET_SIDECAR_MISMATCH");
+      const file = join(directory, item.path);
+      const stat = lstatSync(file);
+      if (
+        !stat.isFile() ||
+        stat.size !== row.bytes ||
+        fileSha256(file) !== row.sha256
+      )
+        throw new Error("BACKUP_ASSET_LOCAL_CHECKSUM_MISMATCH");
+      return file;
+    });
+    return [...files, index];
+  } finally {
+    sql.close();
+  }
+}
+
 /** Only daily files with our manifest are retained; upgrade and manual evidence is never pruned. */
 export function pruneDailyBackups(
   directory: string,
@@ -463,9 +571,18 @@ export function pruneDailyBackups(
     .flatMap((name) => {
       const path = join(directory, name);
       try {
-        const manifest = inspectBackup(path, options);
+        if (
+          backupFiles(path).some((file) => {
+            const stat = lstatSync(file, { throwIfNoEntry: false });
+            return stat && !stat.isFile();
+          })
+        )
+          return [];
+        if (lstatSync(path + ".recovery-point.json", { throwIfNoEntry: false }))
+          return [];
+        const { manifest, assets } = inspectSnapshot(path, options, true);
         return manifest.reason === "daily"
-          ? [{ path, createdAt: manifest.createdAt }]
+          ? [{ path, createdAt: manifest.createdAt, assets }]
           : [];
       } catch {
         return [];
@@ -476,11 +593,13 @@ export function pruneDailyBackups(
         b.createdAt.localeCompare(a.createdAt) || b.path.localeCompare(a.path),
     );
   const removed: string[] = [];
-  for (const { path } of candidates.slice(keep)) {
+  for (const { path, assets } of candidates.slice(keep)) {
     // These exact files belong to the validated backup selected for deletion.
     // Retained snapshots, source sidecars and unrecognized staging files stay untouched.
     for (const file of backupFiles(path))
       if (existsSync(file)) unlinkSync(file);
+    for (const file of assets) unlinkSync(file);
+    if (assets.length) rmdirSync(path + ".assets");
     removed.push(path);
   }
   return removed;
