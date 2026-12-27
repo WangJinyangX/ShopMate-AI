@@ -38,7 +38,7 @@ beforeAll(async () => {
 });
 beforeEach(() =>
   sql.exec(
-    "DELETE FROM job_queue; DELETE FROM command_results; DELETE FROM operation_audit",
+    "DELETE FROM biz_notifications; DELETE FROM job_queue; DELETE FROM command_results; DELETE FROM operation_audit",
   ),
 );
 afterAll(async () => {

@@ -18,6 +18,7 @@ import {
   rmdirSync,
   statSync,
   lstatSync,
+  fstatSync,
 } from "node:fs";
 import { resolve, dirname, basename, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -480,6 +481,24 @@ export const localAssetManifest = z
   })
   .strict();
 
+function readDailyAssetManifest(index: string) {
+  // O_NOFOLLOW is unavailable on Windows. Verify the directory entry against
+  // the open descriptor on all platforms and read from that same descriptor.
+  const fd = openSync(
+    index,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const opened = fstatSync(fd);
+    const entry = lstatSync(index);
+    if (!entry.isFile() || entry.dev !== opened.dev || entry.ino !== opened.ino)
+      throw new Error("BACKUP_ASSET_SIDECAR_MISMATCH");
+    return localAssetManifest.parse(JSON.parse(readFileSync(fd, "utf8")));
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // A daily recovery point includes all local images named by this exact snapshot.
 // Unexpected files or links put the whole set outside automatic retention.
 function dailyAssetFiles(path: string, staged: string, hash: string): string[] {
@@ -505,11 +524,7 @@ function dailyAssetFiles(path: string, staged: string, hash: string): string[] {
     )
       throw new Error("BACKUP_ASSET_MANIFEST_INCOMPLETE");
     const index = join(directory, "manifest.json");
-    if (!lstatSync(index).isFile())
-      throw new Error("BACKUP_ASSET_SIDECAR_MISMATCH");
-    const manifest = localAssetManifest.parse(
-      JSON.parse(readFileSync(index, "utf8")),
-    );
+    const manifest = readDailyAssetManifest(index);
     if (
       manifest.snapshotSha256 !== hash ||
       manifest.items.length !== rows.length

@@ -6,6 +6,7 @@ import {
   readFileSync,
   existsSync,
   renameSync,
+  symlinkSync,
   readdirSync,
   mkdirSync,
 } from "node:fs";
@@ -147,6 +148,15 @@ describe("backup and persistent recovery jobs", () => {
       );
       expect(pruneDailyBackups(dir, 1)).toEqual([]);
       writeFileSync(index, valid);
+      if (process.platform !== "win32") {
+        const external = join(dir, "external-manifest.json");
+        renameSync(index, external);
+        symlinkSync(external, index);
+        expect(pruneDailyBackups(dir, 1)).toEqual([]);
+        expect(readFileSync(external, "utf8")).toBe(valid);
+        rmSync(index);
+        renameSync(external, index);
+      }
       const receipt = paths[0] + ".recovery-point.json";
       writeFileSync(receipt, "{}");
       expect(pruneDailyBackups(dir, 1)).toEqual([]);
