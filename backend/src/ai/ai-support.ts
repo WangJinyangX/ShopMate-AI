@@ -1300,12 +1300,13 @@ async function processBudgetedSupportRun(
             }),
         createdAt: now(),
         citations: (factual ? sources : []).map(
-          ({ id, title, text, page, paragraph }) => ({
+          ({ id, title, text, page, paragraph, ranking }) => ({
             id,
             title,
             text,
             page,
             paragraph,
+            ...(ranking ? { ranking } : {}),
           }),
         ),
         ...(replyKind === "grounded" && products.length

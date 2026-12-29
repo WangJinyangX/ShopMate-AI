@@ -589,6 +589,14 @@ async function send() {
                     :key="citation.id"
                   >
                     <strong>{{ citation.title }}</strong>
+                    <span v-if="citation.ranking">
+                      ·
+                      {{
+                        citation.ranking === "reranker"
+                          ? "模型重排"
+                          : "融合排序"
+                      }}</span
+                    >
                     <span v-if="citation.page">
                       · 第 {{ citation.page }} 页</span
                     >

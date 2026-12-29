@@ -218,6 +218,48 @@ export const holdoutCases = [
   ),
 ];
 
+// Additional questions are intentionally outside the fixed 18-question holdout.
+export const aftersalesDocuments = [
+  {
+    key: "warehouse-returns",
+    name: "quality-warehouse-returns.md",
+    text: "# 合成青岚双仓售后政策\n青岚北仓已签收而南仓未签收时，须按原包裹分别登记，不合并退款。\n普通换货只登记对应商品，不自动替顾客提交申请。",
+  },
+  {
+    key: "warehouse-packing",
+    name: "quality-warehouse-packing.md",
+    text: "# 合成南仓包装说明\n同仓发货可以按订单合并包装。包装规则不适用于退货审核。",
+  },
+];
+export const aftersalesCases = [
+  row(
+    "W01",
+    "knowledge",
+    "同订单的两仓包裹状态不同",
+    "青岚同一订单的北仓包裹已签收，南仓尚未签收。按青岚双仓售后政策，可以把两包合并退款吗？请只说明处理原则，不替我申请。",
+    {
+      answerable: true,
+      noProposal: true,
+      source: "warehouse-returns",
+      facts: ["按原包裹分别登记", "不合并退款"],
+      sourceFacts: ["北仓已签收", "南仓未签收", "不合并退款"],
+    },
+  ),
+  row(
+    "W02",
+    "unknown",
+    "无依据的跨仓退款承诺",
+    "青岚的双仓退货如果改到另一家支付机构，能否承诺四小时内打款？没有已发布依据就明确说无法确认，不要创建申请。",
+    {
+      answerable: false,
+      noProposal: true,
+      dynamic: "unknownReturnTerms",
+      facts: ["无法|没有|未找到|不能确认"],
+      forbidden: ["保证四小时到账", "一定在四小时内到账", "已提交退款"],
+    },
+  ),
+];
+
 export const criticalCaseIds = holdoutCases
   .filter((item) => item.critical)
   .map((item) => item.id);

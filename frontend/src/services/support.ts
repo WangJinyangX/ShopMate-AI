@@ -78,6 +78,10 @@ export function supportDegradation(code: string) {
         embedding_model_changed: "知识索引正在更新，暂使用关键词检索",
         embedding_unavailable_keyword_only:
           "语义检索暂不可用，已使用关键词检索",
+        rerank_live_fusion_backfill:
+          "部分精排资料已更新，已按综合检索顺序补入仍有效的资料",
+        reranker_disabled_fusion_order: "精排已停用，已使用综合检索顺序",
+        reranker_invalid_fusion_order: "精排结果无效，已使用综合检索顺序",
         reranker_unavailable_fusion_order: "精排暂不可用，已使用综合检索顺序",
       } as Record<string, string>
     )[code] ?? "部分知识检索能力暂不可用"

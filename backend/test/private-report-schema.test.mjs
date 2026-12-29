@@ -22,6 +22,7 @@ import {
 } from "../scripts/private-report-schema.mjs";
 import {
   holdoutCases,
+  aftersalesCases,
   criticalCaseIds,
   retrievalProbes,
 } from "../scripts/ai/ai-quality-holdout.mjs";
@@ -66,7 +67,13 @@ function quality(
   repeat = false,
   suite = "holdout",
 ) {
-  const cases = (suite === "holdout" ? holdoutCases : qualityCases)
+  const cases = (
+    suite === "aftersales"
+      ? aftersalesCases
+      : suite === "holdout"
+        ? holdoutCases
+        : qualityCases
+  )
     .filter((item) => !repeat || criticalCaseIds.includes(item.id))
     .map((item) => {
       const request = {
@@ -450,6 +457,40 @@ function invalid(kind, value) {
     message: "REPORT_SCHEMA_INVALID",
   });
 }
+
+test("keeps the 40 contracts, 18 holdouts and two warehouse cases separately reportable", () => {
+  const cases = [qualityCases, holdoutCases, aftersalesCases];
+  assert.deepEqual(
+    cases.map((rows) => rows.length),
+    [40, 18, 2],
+  );
+  assert.equal(new Set(cases.flat().map((row) => row.id)).size, 60);
+  const sample = quality("gpt-6-luna", "warehouse", false, "aftersales");
+  assert.deepEqual(
+    sample.cases.map((row) => row.id),
+    ["W01", "W02"],
+  );
+  validateReportDocument("quality-v2", sample);
+  validateReportDocument("human-review-v1", human(sample));
+});
+
+test("preserves explicit citation provenance without retrofitting historical reports", () => {
+  for (const label of [undefined, "reranker", "fusion", "unknown"]) {
+    const sample = quality();
+    sample.cases[0].answer.citations = [
+      { ...syntheticCitation, ...(label ? { ranking: label } : {}) },
+    ];
+    const review = human(sample);
+    for (const [kind, report] of [
+      ["quality-v2", sample],
+      ["human-review-v1", review],
+    ]) {
+      if (label === "unknown")
+        assert.throws(() => validateReportDocument(kind, report));
+      else assert.doesNotThrow(() => validateReportDocument(kind, report));
+    }
+  }
+});
 
 test("versioned private report validation preserves necessary evidence and partial failure shapes", () =>
   withTemp((root) => {
