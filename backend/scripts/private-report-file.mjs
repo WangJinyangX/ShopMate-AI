@@ -48,7 +48,7 @@ function reportDestination(path) {
 
 const maximumReportBytes = 16 * 1024 * 1024;
 
-function validateReport(path, text, kind) {
+function serializeReport(path, text, kind) {
   if (typeof path !== "string" || !path.trim() || path.includes("\0"))
     throw new Error("REPORT_PATH_INVALID");
   if (typeof text !== "string") throw new Error("REPORT_JSON_INVALID");
@@ -64,7 +64,16 @@ function validateReport(path, text, kind) {
   }
   if (value === null || typeof value !== "object" || Array.isArray(value))
     throw new Error("REPORT_JSON_INVALID");
-  validateReportDocument(kind, value);
+  const report = validateReportDocument(kind, value);
+  // Match the two writer formats exactly. Parsing alone discards duplicate
+  // members, so never persist evidence that cannot be reproduced losslessly.
+  const serialized = JSON.stringify(
+    report,
+    null,
+    text.startsWith("{\n") ? 2 : 0,
+  );
+  if (serialized !== text) throw new Error("REPORT_JSON_INVALID");
+  return serialized;
 }
 
 const knownFailureCodes = new Set([
@@ -133,7 +142,7 @@ export function reportResponseFailureCode(code, status) {
 }
 
 export function writePrivateReport(path, text, kind) {
-  validateReport(path, text, kind);
+  const serialized = serializeReport(path, text, kind);
   const destination = reportDestination(path);
   const temporary = join(
     dirname(destination),
@@ -143,7 +152,7 @@ export function writePrivateReport(path, text, kind) {
   let replaced = false;
   try {
     try {
-      writeFileSync(fd, text, "utf8");
+      writeFileSync(fd, serialized, "utf8");
     } finally {
       closeSync(fd);
     }

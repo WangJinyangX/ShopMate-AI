@@ -3,7 +3,7 @@ export type PrivateReportKind =
 export function validateReportDocument(
   kind: PrivateReportKind,
   value: unknown,
-): void;
+): Record<string, unknown>;
 export function validateLoadDiagnostics(value: unknown): void;
 export function validateQualityBudget(value: unknown): void;
 export function validateQualityCase(value: unknown): void;
