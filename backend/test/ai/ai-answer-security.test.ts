@@ -11,6 +11,7 @@ import {
 } from "../../src/ai/ai-support";
 import {
   handoffReply,
+  noEvidenceHandoffReply,
   clarificationReply,
   renderGroundedAnswer,
 } from "../../src/ai/ai-answer";
@@ -65,11 +66,60 @@ it.each(["grounded", "handoff", "clarify", undefined])(
       }),
     }));
     expect(last(run.conversation_id).text).toBe(
-      replyKind === "clarify" ? clarificationReply : handoffReply,
+      replyKind === "clarify" ? clarificationReply : noEvidenceHandoffReply,
     );
     expect(last(run.conversation_id).text).not.toMatch(/365|1秒/);
   },
 );
+
+it("states the existing capability for a no-tool, no-evidence handoff without requesting unrelated details", async () => {
+  const run = await queued(undefined, "请说明客服可以核实哪些订单以及付款流程。");
+  const caller = vi.fn(async () => ({
+    role: "assistant" as const,
+    content: JSON.stringify({ replyKind: "handoff", answer: "请补充无关资料。" }),
+  }));
+  await processSupportRun(sql, String(run.id), caller);
+  const answer = last(run.conversation_id);
+  expect(answer.replyKind).toBe("handoff");
+  expect(answer.text).toBe(noEvidenceHandoffReply);
+  expect(answer.text).toContain("本人可访问的订单");
+  expect(answer.text).toContain("不会代替您支付");
+  expect(answer.text).not.toContain("请补充");
+  expect(answer.citations).toEqual([]);
+  expect(answer.productIds).toBeUndefined();
+  expect(answer.orderId).toBeUndefined();
+  expect(caller).toHaveBeenCalledTimes(1);
+  expect(sql.prepare("SELECT tools FROM support_runs WHERE id=?").get(run.id)?.tools).toBe(0);
+  expect(sql.prepare("SELECT count(*) AS n FROM support_proposals WHERE run_id=?").get(run.id)?.n).toBe(0);
+});
+
+it("keeps the existing handoff wording when scoped product evidence already exists", async () => {
+  const run = await queued("p01");
+  await processSupportRun(sql, String(run.id), async () => ({
+    role: "assistant",
+    content: JSON.stringify({ replyKind: "handoff", answer: "请转人工核实。" }),
+  }));
+  expect(last(run.conversation_id).text).toBe(handoffReply);
+});
+
+it("keeps the existing handoff wording after a normal tool lookup", async () => {
+  const run = await queued();
+  let count = 0;
+  await processSupportRun(sql, String(run.id), async () =>
+    ++count === 1
+      ? {
+          role: "assistant",
+          content: null,
+          tool_calls: [{ id: "product", type: "function", function: {
+            name: "product_details", arguments: JSON.stringify({ productId: "p02" }),
+          } }],
+        }
+      : { role: "assistant", content: JSON.stringify({ replyKind: "handoff", answer: "请转人工核实。" }) },
+  );
+  expect(count).toBe(2);
+  expect(last(run.conversation_id).text).toBe(handoffReply);
+  expect(sql.prepare("SELECT tools FROM support_runs WHERE id=?").get(run.id)?.tools).toBe(1);
+});
 
 it("renders current server product facts instead of false numeric claims from the model", async () => {
   const run = await queued("p01");
