@@ -121,6 +121,47 @@ describe("private local acceptance report output", () => {
     expect(readFileSync(file, "utf8")).toBe(text);
   });
 
+  it("rejects ambiguous evidence before creating or replacing a report", () => {
+    const root = fixture();
+    const existing = join(root, "existing.json");
+    writePrivateReport(existing, oldReport);
+    const duplicate = newReport.replace(
+      '"answer":',
+      '"answer":"earlier answer","answer":',
+    );
+    expect(JSON.parse(duplicate)).toEqual(JSON.parse(newReport));
+    for (const file of [existing, join(root, "new", "report.json")]) {
+      expect(() => writePrivateReport(file, duplicate)).toThrow(
+        "REPORT_JSON_INVALID",
+      );
+    }
+    expect(readFileSync(existing, "utf8")).toBe(oldReport);
+    expect(readdirSync(root)).toEqual(["existing.json"]);
+  });
+
+  it("accepts exactly 16 MiB of UTF-8 evidence and rejects one byte more", () => {
+    const file = join(fixture(), "report.json");
+    const review = reviewReport("原文", "证据");
+    const sample = review.cases[0];
+    review.cases = Array.from({ length: 16 }, (_, i) => ({
+      ...sample,
+      id: "case-" + i,
+      notes: i === 0 ? "" : "x".repeat(1024 * 1024),
+    }));
+    const limit = 16 * 1024 * 1024;
+    review.cases[0].notes = "x".repeat(
+      limit - Buffer.byteLength(JSON.stringify(review)),
+    );
+    const exact = JSON.stringify(review);
+    expect(Buffer.byteLength(exact)).toBe(limit);
+    writePrivateReport(file, exact);
+    review.cases[0].notes += "x";
+    expect(() => writePrivateReport(file, JSON.stringify(review))).toThrow(
+      "REPORT_TOO_LARGE",
+    );
+    expect(readFileSync(file, "utf8")).toBe(exact);
+  });
+
   it("only reports a fixed failure category without arbitrary exception text", () => {
     expect(reportFailureCategory(new Error("HTTP_503"))).toBe("HTTP_503");
     expect(reportFailureCategory(new Error("QUALITY_RUN_TIMEOUT"))).toBe(

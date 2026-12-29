@@ -1,11 +1,12 @@
 /** Runtime contracts for private, isolated acceptance evidence.
  *
- * These schemas validate parsed JSON without rewriting it. Only explicitly
- * documented fields can cross the reporting boundary; the answer and citation
+ * Build fresh containers from validated fields in their original order.
+ * Only checked primitives cross the reporting boundary; the answer and citation
  * text remain untrusted evidence, never configuration or executable content.
  * Errors expose only schema-owned field labels, never the rejected value/key.
  */
-const check = (predicate) => (value, path) => (predicate(value) ? null : path);
+const check = (predicate) => (value, path) =>
+  predicate(value) ? { value } : { error: path };
 const literal = (...values) => check((value) => values.includes(value));
 const text = (max = 1024 * 1024) =>
   check(
@@ -40,55 +41,65 @@ const runStatus = literal(
 );
 const anyOf =
   (...validators) =>
-  (value, path) =>
-    validators.some((validator) => validator(value, path) === null)
-      ? null
-      : path;
+  (value, path) => {
+    for (const validator of validators) {
+      const result = validator(value, path);
+      if (!result.error) return result;
+    }
+    return { error: path };
+  };
 const nullable = (validator) => anyOf(literal(null), validator);
 const array =
   (validator, limit = 16384) =>
   (value, path) => {
-    if (!Array.isArray(value) || value.length > limit) return path;
+    if (!Array.isArray(value) || value.length > limit) return { error: path };
+    const items = [];
     for (const item of value) {
-      const error = validator(item, path + "[]");
-      if (error) return error;
+      const result = validator(item, path + "[]");
+      if (result.error) return result;
+      items.push(result.value);
     }
-    return null;
+    return { value: items };
   };
 const plainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const fields =
   (required, optional = {}) =>
   (value, path) => {
-    if (!plainObject(value)) return path;
-    for (const [name, validator] of Object.entries(required)) {
-      if (!Object.hasOwn(value, name)) return path + "." + name;
-      const error = validator(value[name], path + "." + name);
-      if (error) return error;
-    }
+    if (!plainObject(value)) return { error: path };
+    const record = Object.create(null);
     for (const name of Object.keys(value)) {
-      if (Object.hasOwn(required, name)) continue;
-      if (!Object.hasOwn(optional, name)) return path + ".[unexpected field]";
-      if (value[name] === undefined) continue;
-      const error = optional[name](value[name], path + "." + name);
-      if (error) return error;
+      const mandatory = Object.hasOwn(required, name);
+      if (!mandatory && !Object.hasOwn(optional, name))
+        return { error: path + ".[unexpected field]" };
+      if (!mandatory && value[name] === undefined) continue;
+      const validator = mandatory ? required[name] : optional[name];
+      const result = validator(value[name], path + "." + name);
+      if (result.error) return result;
+      record[name] = result.value;
     }
-    return null;
+    for (const name of Object.keys(required)) {
+      if (!Object.hasOwn(record, name)) return { error: path + "." + name };
+    }
+    return { value: record };
   };
 const map =
   (keyRule, validator, limit = 512) =>
   (value, path) => {
-    if (!plainObject(value) || Object.keys(value).length > limit) return path;
+    if (!plainObject(value) || Object.keys(value).length > limit)
+      return { error: path };
+    const record = Object.create(null);
     for (const [key, item] of Object.entries(value)) {
       if (
         !keyRule(key) ||
         ["__proto__", "constructor", "prototype"].includes(key)
       )
-        return path + ".[unexpected key]";
-      const error = validator(item, path + ".[entry]");
-      if (error) return error;
+        return { error: path + ".[unexpected key]" };
+      const result = validator(item, path + ".[entry]");
+      if (result.error) return result;
+      record[key] = result.value;
     }
-    return null;
+    return { value: record };
   };
 const properties = (names, validator) =>
   Object.fromEntries(names.split(" ").map((name) => [name, validator]));
@@ -730,7 +741,7 @@ const stability = fields(
     p99Ms: nonnegative,
     errorSamples: array(fields({ status, code: responseCode, route }), 20),
     statusCounts,
-    routes: map((key) => route(key, "") === null, count, 16384),
+    routes: map((key) => !route(key, "route").error, count, 16384),
     phases: array(phase),
     containers: fields({
       initial: containers,
@@ -781,18 +792,19 @@ function invalid(field) {
 }
 export function validateReportDocument(kind, value) {
   if (!Object.hasOwn(schemas, kind)) invalid("report kind");
-  const error = schemas[kind](value, kind);
+  const { error, value: report } = schemas[kind](value, kind);
   if (error) invalid(error);
+  return report;
 }
 export function validateLoadDiagnostics(value) {
-  const error = diagnostics(value, "stability-v1.diagnostics");
+  const { error } = diagnostics(value, "stability-v1.diagnostics");
   if (error) invalid(error);
 }
 export function validateQualityBudget(value) {
-  const error = budget(value, "quality-v2.budget");
+  const { error } = budget(value, "quality-v2.budget");
   if (error) invalid(error);
 }
 export function validateQualityCase(value) {
-  const error = qualityCase(value, "quality-v2.cases[]");
+  const { error } = qualityCase(value, "quality-v2.cases[]");
   if (error) invalid(error);
 }

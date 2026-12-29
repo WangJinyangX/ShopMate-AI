@@ -547,12 +547,18 @@ test("schema rejects unapproved fields, wrong types or versions before touching 
     const wrongReview = human(quality());
     wrongReview.cases[0].scores.factuality = 4;
     invalid("human-review-v1", wrongReview);
+    const missingStatus = human(quality());
+    Object.defineProperty(missingStatus, "status", { enumerable: false });
+    invalid("human-review-v1", missingStatus);
     const wrongFault = fault();
     wrongFault.stages.lock.code = "UNEXPECTED_DETAIL";
     invalid("fault-v1", wrongFault);
     const wrongLoad = stability();
     wrongLoad.samples[0].diagnostics.requests.active = "1";
     invalid("stability-v1", wrongLoad);
+    const wrongRoute = stability();
+    wrongRoute.routes["invalid route"] = 1;
+    invalid("stability-v1", wrongRoute);
     const wrongDiag = diagnostic();
     wrongDiag.ai.documents[0].unexpected = "synthetic extraneous field";
     assert.throws(() => validateLoadDiagnostics(wrongDiag), {
