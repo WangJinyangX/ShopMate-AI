@@ -952,17 +952,23 @@ export function sourcesStillValid(
   sql: DatabaseSync,
   sources: KnowledgeSource[],
 ): boolean {
+  if (sources.length === 0) return true;
   return sources.every(liveSourcePredicate(sql));
 }
 
 function liveSourcePredicate(sql: DatabaseSync) {
-  const faqIds = new Set(faqs(sql).map(faqSourceId));
-  const doc = sql.prepare(
-    `SELECT 1 FROM ai_knowledge_chunks c JOIN ai_documents d
-     ON d.id=c.document_id AND d.published_version=c.version WHERE c.id=? AND c.document_id=? AND c.version=?`,
-  );
-  return (source: KnowledgeSource) =>
-    source.documentId
-      ? !!doc.get(source.id, source.documentId, source.version ?? null)
-      : faqIds.has(source.id);
+  let faqIds: Set<string> | undefined;
+  let doc: ReturnType<DatabaseSync["prepare"]> | undefined;
+  return (source: KnowledgeSource) => {
+    if (!source.documentId) {
+      faqIds ??= new Set(faqs(sql).map(faqSourceId));
+      return faqIds.has(source.id);
+    }
+    // Order actions and FAQ-only replies do not require document storage.
+    doc ??= sql.prepare(
+      `SELECT 1 FROM ai_knowledge_chunks c JOIN ai_documents d
+       ON d.id=c.document_id AND d.published_version=c.version WHERE c.id=? AND c.document_id=? AND c.version=?`,
+    );
+    return !!doc.get(source.id, source.documentId, source.version ?? null);
+  };
 }
