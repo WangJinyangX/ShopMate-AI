@@ -4,7 +4,7 @@ Uses only a project's own approved candidate archive; no network or Docker actio
 """
 
 from pathlib import Path, PurePosixPath
-import hashlib, gzip, json, re, tarfile, io
+import hashlib, gzip, json, re, tarfile
 
 SHA = re.compile(r"sha256:[0-9a-f]{64}")
 MANIFESTS = {

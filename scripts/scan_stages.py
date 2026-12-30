@@ -5,7 +5,6 @@ No attack probes, no secrets, no unscoped Docker socket.
 from pathlib import Path
 from collections import Counter
 from stage_execution import require_local_slot
-from stage_image_identity import bind
 import stage_inputs
 from importlib.util import spec_from_file_location, module_from_spec
 
@@ -15,9 +14,8 @@ _build_spec = spec_from_file_location(
 _build = module_from_spec(_build_spec)
 _build_spec.loader.exec_module(_build)
 inspect, capture = _build.inspect, _build.capture
-from tempfile import TemporaryDirectory
 from datetime import datetime, timezone
-import argparse, hashlib, json, subprocess, tarfile, re
+import argparse, hashlib, json, subprocess, re
 
 
 def run(*a, **kwargs):

@@ -1,5 +1,5 @@
 from pathlib import Path
-import gzip, hashlib, io, json, tarfile, tempfile, unittest
+import gzip, io, json, tarfile, tempfile, unittest
 from stage_image_identity import bind, digest, path_for
 
 
