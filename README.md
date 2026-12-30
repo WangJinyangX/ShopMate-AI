@@ -8,9 +8,9 @@ ShopMate-AI 是面向单商家的中文多仓商城。顾客可以问“100 元�
 
 默认演示环境使用模拟交易，无需模型密钥即可使用商品搜索、FAQ 和人工客服。生产模式的支付、物流及账号验证需要单独配置并验收。
 
-[v0.3.3 版本说明](docs/releases/release-v0.3.3.md) · [正式发行与对应源码](https://github.com/WangJinyangX/ShopMate-AI/releases) · [API 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-api) · [Web 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-web)
+[v0.4.0 技术升级说明](docs/releases/release-v0.4.0.md) · [正式发行与对应源码](https://github.com/WangJinyangX/ShopMate-AI/releases) · [API 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-api) · [Web 镜像](https://github.com/WangJinyangX/ShopMate-AI/pkgs/container/shopmate-ai-web)
 
-开发者可从[开发指引](AGENTS.md)和[项目结构](docs/project-structure.md)进入。源码构建仍在仓库根执行，Compose 分别使用 [API](backend/Dockerfile) 和 [Web](frontend/Dockerfile) 的镜像配方。已有部署请先阅读[本次升级与回退说明](docs/releases/release-v0.3.3.md#升级与回退)。
+开发者可从[开发指引](AGENTS.md)和[项目结构](docs/project-structure.md)进入。源码构建仍在仓库根执行，Compose 分别使用 [API](backend/Dockerfile) 和 [Web](frontend/Dockerfile) 的镜像配方。已有部署请先阅读[本次升级与回退说明](docs/releases/release-v0.4.0.md#升级与回退)。
 
 ## 智能导购与 AI Agent
 
@@ -80,10 +80,10 @@ flowchart LR
 
 ### 2. 获取项目与配置
 
-下方命令适用于 v0.3.3。先在[正式发行页](https://github.com/WangJinyangX/ShopMate-AI/releases/latest)确认版本，源码和两个 Linux/amd64 镜像须使用同一正式标签。
+下方命令适用于 v0.4.0；若正式发行页尚未发布该版本，请使用已有正式发行版本和相同标签。先在[正式发行页](https://github.com/WangJinyangX/ShopMate-AI/releases/latest)确认版本，源码和两个 Linux/amd64 镜像须使用同一正式标签。
 
 ```sh
-git clone --branch v0.3.3 https://github.com/WangJinyangX/ShopMate-AI.git
+git clone --branch v0.4.0 https://github.com/WangJinyangX/ShopMate-AI.git
 cd ShopMate-AI
 ```
 
@@ -120,8 +120,8 @@ ls -ldn -- ./backups
 **使用公开镜像**。在 `.env` 中取消以下两行的注释。公开拉取无需 GitHub 登录。
 
 ```dotenv
-API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.3.3
-WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.3.3
+API_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-api:v0.4.0
+WEB_IMAGE=ghcr.io/wangjinyangx/shopmate-ai-web:v0.4.0
 ```
 
 ```sh
@@ -159,7 +159,7 @@ docker compose ps
 
 ## 测试与质量验证
 
-合成协议回归覆盖 40 项，独立任务覆盖 18 题。模型选型另查四道关键题的三次表现和逐题退步。本版等价候选的 18/18 项真实模型任务由独立 AI 评为 98/108，未取得人工评分；最终候选复用了有据的等价性验收，未重复调用。详见 [v0.3.3 质量复核](docs/ai-quality.md#v033-独立-ai-质量复核)，历史版本首轮 H10 降级和定向复测仍见[历史质量复核](docs/ai-quality.md#v032-发布后独立-ai-质量复核)。当前版本交付结果及限制见[正式发行记录](https://github.com/WangJinyangX/ShopMate-AI/releases/tag/v0.3.3)。
+合成协议回归覆盖 40 项，独立任务覆盖 18 题。模型选型另查四道关键题的三次表现和逐题退步。历史 v0.3.3 等价候选的 18/18 项真实模型任务由独立 AI 评为 98/108，未取得人工评分；v0.3.3 最终分发候选复用了有据的等价性验收，未重复调用。详见 [v0.3.3 质量复核](docs/ai-quality.md#v033-独立-ai-质量复核)，历史版本首轮 H10 降级和定向复测仍见[历史质量复核](docs/ai-quality.md#v032-发布后独立-ai-质量复核)。各版本实际交付结果及限制见[正式发行记录](https://github.com/WangJinyangX/ShopMate-AI/releases)。
 
 ## 生产版与外部接入
 

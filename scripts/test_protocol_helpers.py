@@ -37,9 +37,9 @@ class ProtocolHelpers(unittest.TestCase):
         before = {
             "files": {"mailpit": {"sha256": "1" * 64}},
             "config": {},
-            "packages": {k: "1.38.0-r9" for k in p.FIXED},
+            "packages": {k: v[0] for k, v in p.FIXED.items()},
         }
-        after = {**before, "packages": {k: "1.38.0-r13" for k in p.FIXED}}
+        after = {**before, "packages": {k: v[1] for k, v in p.FIXED.items()}}
         role = {"upstream": before, "maintained": after}
         receipt = {
             "revision": "f" * 40,
@@ -105,11 +105,11 @@ class ProtocolHelpers(unittest.TestCase):
         before = {
             "files": {"mailpit": "official"},
             "config": {},
-            "packages": {**{k: "1.38.0-r9" for k in p.FIXED}, "other": "1"},
+            "packages": {**{k: v[0] for k, v in p.FIXED.items()}, "other": "1"},
         }
         after = {
             **before,
-            "packages": {**{k: "1.38.0-r13" for k in p.FIXED}, "other": "1"},
+            "packages": {**{k: v[1] for k, v in p.FIXED.items()}, "other": "1"},
         }
         with patch.object(p, "physical_role", side_effect=[before, after]):
             self.assertEqual(

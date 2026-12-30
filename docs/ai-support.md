@@ -2,7 +2,7 @@
 
 AI 功能在现有 Node.js／Express、Vue 和 SQLite 服务内运行，仍使用 API、Web 两个容器。配置示例默认 `AI_ENABLED=false`，此时会话使用 FAQ 规则和人工回复。开启后，用户消息先入库并排队，页面显示处理阶段，完成后展示整段回答、来源及确认卡片；没有逐字流式输出。
 
-本文说明实现、配置与操作方法。本版变化见 [v0.3.3 发布说明](releases/release-v0.3.3.md)。历史评测见 [v0.3.0 发布说明](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.3.0.md)和 [v0.2.3 发布说明](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.2.3.md#评测与验收)。
+本文说明实现、配置与操作方法。本版变化见 [v0.4.0 发布说明](releases/release-v0.4.0.md)。历史评测见 [v0.3.0 发布说明](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.3.0.md)和 [v0.2.3 发布说明](https://github.com/WangJinyangX/ShopMate-AI/blob/707e993f9357ade78fb2fa9a0aeca1080a502a0f/docs/releases/release-v0.2.3.md#评测与验收)。
 
 ## 模型配置
 

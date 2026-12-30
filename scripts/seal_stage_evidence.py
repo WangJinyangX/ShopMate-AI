@@ -11,6 +11,7 @@ import subprocess
 import scan_stages
 import stage_inputs
 import protocol_helpers
+from reviewed_stage_scope import ReviewedStageScope, raw_occurrences
 
 
 def sha(path):
@@ -18,7 +19,7 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def collect(root, revision):
+def collect(root, revision, reviewed_scope_sha=None):
     if not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Expected reviewed source identity")
     files = {}
@@ -121,18 +122,34 @@ def collect(root, revision):
     ):
         raise ValueError("Duplicate copy receipt")
     rows = load(scans + "index.json")
+    reviewed = ReviewedStageScope(
+        root,
+        revision,
+        graph["tree"],
+        files[scans + "database-snapshot.json"]["sha256"],
+        reviewed_scope_sha,
+        note,
+        load,
+        graph,
+        rows,
+    )
+    measurement_dispositions = []
     observed = {}
     helpers = {}
     maintained = None
     for row in rows:
         image = row["image"]
-        if row["status"] != "measured" or not re.fullmatch(
-            r"sha256:[a-f0-9]{64}", image["id"]
-        ):
-            raise ValueError("Incomplete measured stage")
+        if row["status"] not in (
+            "measured",
+            "image_measured_supplemental_required",
+            "not_completed",
+        ) or not re.fullmatch(r"sha256:[a-f0-9]{64}", image["id"]):
+            raise ValueError("Unknown original stage measurement state")
         folder = scans + image["id"].replace(":", "-") + "/"
         if load(folder + "identity.json") != row:
             raise ValueError("Original per-stage scan receipt differs")
+        if set(row["rawSha256"]) != {"vuln.json", "sbom.cdx.json"}:
+            raise ValueError("Missing original scanner artifacts")
         for filename, h in row["rawSha256"].items():
             if (
                 filename not in ("vuln.json", "sbom.cdx.json")
@@ -144,6 +161,7 @@ def collect(root, revision):
         if note(folder + "installed-inputs.json") != row["installedInputsSha256"]:
             raise ValueError("Original installed package inventory differs")
         packages = json.loads((root / (folder + "installed-inputs.json")).read_bytes())
+        go_receipt = None
         if "edge:stage" in row["consumers"]:
             from edge_go_inputs import RAW_FILES, DERIVED_FILES, validate
 
@@ -151,6 +169,7 @@ def collect(root, revision):
             for name in sorted(RAW_FILES | DERIVED_FILES):
                 note(go_folder + name)
             receipt = load(go_folder + "receipt.json")
+            go_receipt = receipt
             if files[go_folder + "receipt.json"]["sha256"] != row.get(
                 "goInputReceiptSha256"
             ):
@@ -173,15 +192,50 @@ def collect(root, revision):
                 )
         elif "goInputReceiptSha256" in row:
             raise ValueError("Go input receipt attached to the wrong actual stage")
-        if stage_inputs.check(report, packages, sbom) != row["actualPackages"]:
+        expected_packages = (
+            stage_inputs.edge_image_scope(report, packages, sbom)
+            if "edge:stage" in row["consumers"]
+            else stage_inputs.check(report, packages, sbom)
+        )
+        if expected_packages != row["actualPackages"]:
             raise ValueError("Incorrect measured package coverage")
-        counts, coverage = scan_stages.findings(report, sbom, image, row["consumers"])
-        if (
-            counts != row["counts"]
-            or coverage != row["coverage"]
-            or sum(counts.values())
-        ):
-            raise ValueError("Active or wrongly stated finding")
+        if row["status"] == "not_completed":
+            # Only the separately reviewed immutable S3Mock unsupported OS is
+            # considered by the reviewed scope gate. Raw physical binding and
+            # counts are not a claim of OS measurement.
+            from collections import Counter
+
+            meta = report.get("Metadata") or {}
+            component = sbom.get("metadata", {}).get("component", {})
+            props = scan_stages.properties(component)
+            sbom_diff = [
+                p["value"]
+                for p in component.get("properties", [])
+                if p["name"] == "aquasecurity:trivy:DiffID"
+            ]
+            if (
+                meta.get("ImageID") != image["configDigest"]
+                or meta.get("DiffIDs") != image["orderedDiffIDs"]
+                or props.get("aquasecurity:trivy:ImageID") != image["configDigest"]
+                or Counter(sbom_diff) != Counter(image["orderedDiffIDs"])
+                or row.get("counts") is not None
+                or row.get("coverage") is not None
+            ):
+                raise ValueError("Unmeasured original report lacks physical binding")
+            _, counts = raw_occurrences(report)
+        else:
+            counts, coverage = scan_stages.findings(
+                report, sbom, image, row["consumers"]
+            )
+            if counts != row["counts"] or coverage != row["coverage"]:
+                raise ValueError("Original raw findings or coverage differ")
+        measurement_dispositions.append(
+            {
+                "consumers": row["consumers"],
+                "status": row["status"],
+                **reviewed.review(row, report, counts, go_receipt),
+            }
+        )
         for label in row["consumers"]:
             if label == protocol_helpers.DERIVED:
                 if maintained is not None:
@@ -201,6 +255,7 @@ def collect(root, revision):
             if label in observed:
                 raise ValueError("Duplicate stage scan subject")
             observed[label] = image["configDigest"]
+    reviewed.finish()
     # Upstream Mailpit and S3Mock still require their own immutable proof;
     # the maintained Mailpit has a separate actual build and scan identity.
     compose = subprocess.check_output(
@@ -238,6 +293,8 @@ def collect(root, revision):
         "revision": revision,
         "tree": graph["tree"],
         "measurements": len(rows),
+        "measurementDispositions": measurement_dispositions,
+        "reviewedScopeSHA256": reviewed_scope_sha,
         "privateFiles": files,
     }
 
@@ -263,11 +320,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("revision")
+    parser.add_argument(
+        "--reviewed-scope-sha256",
+        help="Exact dossier SHA256 approved by the independent acceptance review",
+    )
     a = parser.parse_args()
     root = a.directory.resolve()
     if not root.is_relative_to((Path.cwd() / ".local").resolve()):
         raise ValueError("Private project evidence directory required")
-    receipt = collect(root, a.revision)
+    receipt = collect(root, a.revision, a.reviewed_scope_sha256)
     archive = root / "stage-originals.tar.gz"
     with tarfile.open(archive, "x:gz", compresslevel=1) as tf:
         for name in sorted(receipt["privateFiles"]):

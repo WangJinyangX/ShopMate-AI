@@ -1,7 +1,8 @@
 FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
-# The exact dependency-download layer is reusable for identical go.mod/go.sum.
-# Keep actual module cache bytes in this exported intermediate stage, not only
-# a shared mutable BuildKit cache. Only /out's runtime artifacts enter final.
+# Preserve the complete selected module graph and metadata. Acquire source
+# archives by the honest application/test package graph, not an indiscriminate
+# download of every selected module's unused source. Retain all actual cache
+# bytes in the exported stage; only /out's runtime artifacts enter final.
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMODCACHE=/go/pkg/mod GOCACHE=/root/.cache/go-build GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOENV=off GOPRIVATE="" GONOSUMDB="" GONOPROXY=""
 WORKDIR /src
 ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
@@ -9,13 +10,20 @@ RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/a
     && apk --timeout 60 update \
     && apk --timeout 60 upgrade \
     && rm -rf /var/cache/apk/*
-COPY deploy/edge/go.mod deploy/edge/go.sum ./
+COPY deploy/edge/go.mod deploy/edge/go.sum deploy/edge/main.go ./
 RUN mkdir -p /out/go-inputs && \
     sha256sum go.mod go.sum > /out/go-inputs/lock-before.txt && \
-    go mod download -json all > /out/go-inputs/downloads.json && \
+    go list -mod=readonly -m -f '{{if not .Main}}{{.Path}}@{{.Version}}{{end}}' all > /tmp/edge-selected-before.txt && \
+    sed '/^$/d' /tmp/edge-selected-before.txt | LC_ALL=C sort -u > /out/go-inputs/selected-before.txt && \
+    go list -mod=readonly -deps -test -f '{{if and .Module (not .Module.Main)}}{{.Module.Path}}@{{.Module.Version}}{{end}}' . > /tmp/edge-required-modules.txt && \
+    sed '/^$/d' /tmp/edge-required-modules.txt | LC_ALL=C sort -u > /out/go-inputs/required-modules.txt && \
+    test -s /out/go-inputs/required-modules.txt && \
+    go list -mod=readonly -m -f '{{if and (not .Main) .Dir}}{{.Path}}@{{.Version}}{{end}}' all > /tmp/edge-existing-source-modules.txt && \
+    cat /out/go-inputs/required-modules.txt /tmp/edge-existing-source-modules.txt > /tmp/edge-download-coordinate-input.txt && \
+    sed '/^$/d' /tmp/edge-download-coordinate-input.txt | LC_ALL=C sort -u > /tmp/edge-explicit-downloads.txt && \
+    xargs -r go mod download -json < /tmp/edge-explicit-downloads.txt > /out/go-inputs/downloads.json && \
     go mod verify > /out/go-inputs/download-verify.txt && \
     sha256sum -c /out/go-inputs/lock-before.txt
-COPY deploy/edge/main.go ./
 # Build, enumerate actual package roles and run existing package tests offline.
 # JSON go-tool records plus physical cache within this same image bind the
 # source/module/compile/test graph and the linked final binary separately.

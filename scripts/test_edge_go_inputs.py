@@ -246,6 +246,26 @@ class ExactGoInputs(unittest.TestCase):
             (self.root / name).write_text("all modules verified\n", encoding="utf-8")
         write_records("downloads.json", self.downloads)
         write_records("selected.json", self.selected)
+        selected_before = {
+            row["Path"] + "@" + row["Version"]
+            for row in self.selected
+            if not row.get("Main")
+        }
+        required = {
+            row["Module"]["Path"] + "@" + row["Module"]["Version"]
+            for row in self.compiled + self.test_graph
+            if row.get("Module")
+            and not row["Module"].get("Main")
+            and "Path" in row["Module"]
+            and "Version" in row["Module"]
+        }
+        for name, values in (
+            ("selected-before.txt", selected_before),
+            ("required-modules.txt", required),
+        ):
+            (self.root / name).write_text(
+                "".join(value + "\n" for value in sorted(values)), encoding="utf-8"
+            )
         write_records("compile-packages.json", self.compiled)
         write_records("test-packages.json", self.test_graph)
         write_records("test-result.json", self.tests)
@@ -292,6 +312,39 @@ class ExactGoInputs(unittest.TestCase):
             }
         )
         self.compiler["stage"] = g.image_identity(self.stage)
+
+    def test_positive_required_graph_preserves_selected_metadata_only(self):
+        self.selected.append({"Path": self.old, "Version": self.old_version})
+        self.write()
+        result = self.validate()
+        self.assertEqual(result["selectedCount"], 2)
+        self.assertEqual(result["requiredSourceCount"], 1)
+        self.assertEqual(result["downloadedZipCount"], 1)
+        self.assertEqual(result["selectedMetadataOnlyCount"], 1)
+        meta = next(x for x in result["roles"] if x["name"] == self.old)
+        self.assertTrue(meta["selected"])
+        self.assertFalse(meta["sourceArchive"])
+        self.assertFalse(meta["extracted"])
+        self.assertFalse(meta["linked"])
+
+    def test_positive_discovery_and_descriptor_mismatch_fail(self):
+        self.selected.append({"Path": self.old, "Version": self.old_version})
+        self.write()
+        (self.root / "selected-before.txt").write_text(
+            self.mod + "@" + self.version + "\n", encoding="utf8"
+        )
+        with self.assertRaisesRegex(g.GoEvidenceError, "Selected Go graph"):
+            self.validate()
+        self.write()
+        (self.root / "required-modules.txt").write_text(
+            self.old + "@" + self.old_version + "\n", encoding="utf8"
+        )
+        with self.assertRaisesRegex(g.GoEvidenceError, "Selected Go graph"):
+            self.validate()
+        self.physical["modules"].pop()
+        self.write()
+        with self.assertRaisesRegex(g.GoEvidenceError, "verified physical metadata"):
+            self.validate()
 
     def test_empty_goenv_requires_exact_physical_off(self):
         self.env["GOENV"] = ""

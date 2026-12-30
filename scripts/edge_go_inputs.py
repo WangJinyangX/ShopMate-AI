@@ -19,6 +19,8 @@ RAW_FILES = frozenset(
     {
         "lock-before.txt",
         "downloads.json",
+        "selected-before.txt",
+        "required-modules.txt",
         "download-verify.txt",
         "toolchain.json",
         "selected.json",
@@ -806,14 +808,29 @@ def validate(directory, linked, base, stage):
             continue
         key = coord(row["Path"], row["Version"])
         need(
-            key in downloads and key not in selected,
-            "Selected Go module lacks actual source",
+            key in cache and ".mod" in cache[key] and key not in selected,
+            "Selected Go module lacks verified physical metadata",
         )
         selected.add(key)
+
+    def coordinate_lines(name):
+        result = set()
+        for line in raw[name].decode("utf8").splitlines():
+            module, sep, version = line.rpartition("@")
+            need(sep and module and version, "Invalid positive Go graph coordinate")
+            key = coord(module, version)
+            need(key not in result, "Duplicate positive Go graph coordinate")
+            result.add(key)
+        need(result, "Missing positive Go graph coordinate")
+        return result
+
+    before = coordinate_lines("selected-before.txt")
+    required = coordinate_lines("required-modules.txt")
     need(
         main == 1
         and selected
-        and selected == set(downloads)
+        and selected == before
+        and required <= set(downloads) <= selected
         and len({key[0] for key in selected}) == len(selected),
         "Selected Go graph/downloaded source differs",
     )
@@ -960,6 +977,10 @@ def validate(directory, linked, base, stage):
 
     compile_roles = package_roles("compile-packages.json", True)
     test_roles = package_roles("test-packages.json", False)
+    need(
+        required == set(compile_roles) | set(test_roles),
+        "Positive Go discovery differs from actual offline compile/test graph",
+    )
     endings = []
     test_count = 0
     no_tests = False
@@ -1027,6 +1048,9 @@ def validate(directory, linked, base, stage):
         },
         "toolchain": env,
         "selectedCount": len(selected),
+        "requiredSourceCount": len(required),
+        "additionalActualDownloadedSourceCount": len(set(downloads) - required),
+        "selectedMetadataOnlyCount": len(selected - set(downloads)),
         "physicalCoordinateCount": len(cache),
         "downloadedZipCount": len(downloads),
         "extractedCount": len(roots),
