@@ -60,3 +60,23 @@ Alpine 源文件优先从官方 `distfiles` 镜像取得，仍由 APKBUILD 的�
 在来源材料已经匿名可取并核验后，才向同一非 Latest 预发布附加临时的 `validated-images-<version>.tar.gz`，保留 `validated-runtime.json` 与 `SHA256SUMS`。工作流只读预检以及有限包写权限的发布阶段均复核同一精确清单；从固定同仓公开 Release 匿名获取、核对源码及运行候选后只加载同一经过审查的镜像（不执行其中程序、不重建），两个版本标记确实不存在才执行推送。未完成审核、权限不足、来源不完整或实际身份不一致时停止。临时运行归档在实际公开拉取、安装、升级和最终验收通过后才可从 Release 清理，对应源码及摘要始终保留。没有真实已审核候选前无需创建发布清单。
 
 新建 GHCR 包可能初始为私有。只有对应源码已经可匿名取得，才可按发布范围公开镜像。用空白客户端匿名拉取两镜像，核对来源、配置与层身份；从新安装完成合成业务验收，并验证原非生产环境的升级和数据一致性。全部通过后，才把同一 Release 更新为正式版并设为 Latest、换上正式版本说明。任何步骤失败都保留对应源和预发布状态，不改写已有镜像、Tag 或既有正式版本；不要把镜像已推送写成验收已完成。
+
+### Internal SMTP acceptance helper
+
+The Mailpit protocol fixture is built from the immutable upstream Mailpit image in
+`deploy/compose/mailpit.Dockerfile`, with an explicitly versioned compatible Alpine
+package maintenance step. Its upstream image and the maintained fixture are distinct
+scan subjects. The maintained fixture retains the original Mailpit executable,
+entrypoint, health check, exposed ports and sendmail links. The actual protocol tests
+and physical package/scan evidence must use the maintained fixture identity; the
+original upstream advisory observations are retained. Neither protocol helper is a
+production distribution asset.
+
+For the formal local acceptance window, set `MAILPIT_ACCEPTANCE_IMAGE` to
+`shopmate-ai-mailpit-acceptance:<scope>` from the retained actual BuildKit
+metadata and physical inspection. Start the isolated protocol project with
+`docker compose -p shopmate-external-<scope> -f deploy/compose/compose.external-acceptance.yaml up -d --no-build --pull never`.
+Retain the same running container and actual image/configuration/layer identity
+before and after the real SMTP/S3 acceptance, zero own containers after cleanup,
+and the actual test evidence hash in `protocol-mailpit-runtime.json`. The ordinary
+hosted CI helper build is independent and is not a substitute for this local proof.

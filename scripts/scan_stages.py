@@ -6,6 +6,7 @@ from pathlib import Path
 from collections import Counter
 from stage_execution import require_local_slot
 import stage_inputs
+import protocol_helpers
 from stage_scan_schema import normalize_packages, normalize_scoped_npm
 from importlib.util import spec_from_file_location, module_from_spec
 
@@ -380,14 +381,14 @@ def main():
             for stage in ("stage", "final"):
                 add(row[stage], service + ":" + stage)
         add(scanner, "scanner-toolchain")
-        # Immutable protocol helpers selected in the tracked pipeline, not invented substitutes.
-        helper = Path.cwd() / "deploy/compose/compose.external-acceptance.yaml"
-        for i, ref in enumerate(
-            re.findall(
-                r"(?m)^\s*image:\s*[\x27\x22]?([^\s\x22\x27]+@sha256:[0-9a-f]{64})",
-                helper.read_text(encoding="utf8"),
-            )
-        ):
+        # Preserve both actual immutable upstream helper inputs, and measure the
+        # independently built, maintained Mailpit test role as a third subject.
+        compose = Path.cwd() / protocol_helpers.COMPOSE
+        recipe = Path.cwd() / protocol_helpers.RECIPE
+        mailpit, s3mock = protocol_helpers.subjects(
+            compose.read_text(encoding="utf8"), recipe.read_text(encoding="utf8")
+        )
+        for i, ref in enumerate((mailpit, s3mock)):
             if (
                 subprocess.run(
                     ["docker", "image", "inspect", ref],
@@ -397,12 +398,16 @@ def main():
                 != 0
             ):
                 run("docker", "pull", "--platform", "linux/amd64", ref)
-            add(
-                capture(
-                    read_image(ref), "base-protocol-" + str(i + 1), d, ref.split("@")[1]
-                ),
-                "protocol-test-sidecar:" + ref,
+            base = capture(
+                read_image(ref), "base-protocol-" + str(i + 1), d, ref.split("@")[1]
             )
+            add(base, "protocol-test-sidecar:" + ref)
+            if ref == mailpit:
+                mailpit_base = base
+        maintained = protocol_helpers.build(
+            d, lineage, mailpit_base, read_image, capture
+        )
+        add(maintained, protocol_helpers.DERIVED)
         rows = []
         for item in uniq.values():
             result = scan_one(
