@@ -1,9 +1,14 @@
-FROM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4 AS build
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 # The exact dependency-download layer is reusable for identical go.mod/go.sum.
 # Keep actual module cache bytes in this exported intermediate stage, not only
 # a shared mutable BuildKit cache. Only /out's runtime artifacts enter final.
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMODCACHE=/go/pkg/mod GOCACHE=/root/.cache/go-build GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOENV=off GOPRIVATE="" GONOSUMDB="" GONOPROXY=""
 WORKDIR /src
+ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
+RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/apk/repositories \
+    && apk --timeout 60 update \
+    && apk --timeout 60 upgrade \
+    && rm -rf /var/cache/apk/*
 COPY deploy/edge/go.mod deploy/edge/go.sum ./
 RUN mkdir -p /out/go-inputs && \
     sha256sum go.mod go.sum > /out/go-inputs/lock-before.txt && \

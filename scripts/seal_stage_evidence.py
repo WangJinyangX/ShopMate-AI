@@ -171,7 +171,7 @@ def collect(root, revision):
                 )
         elif "goInputReceiptSha256" in row:
             raise ValueError("Go input receipt attached to the wrong actual stage")
-        if stage_inputs.check(report, packages) != row["actualPackages"]:
+        if stage_inputs.check(report, packages, sbom) != row["actualPackages"]:
             raise ValueError("Incorrect measured package coverage")
         counts, coverage = scan_stages.findings(report, sbom, image, row["consumers"])
         if (
