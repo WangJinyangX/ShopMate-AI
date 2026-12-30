@@ -17,6 +17,31 @@ inspect, capture = _build.inspect, _build.capture
 from datetime import datetime, timezone
 import argparse, hashlib, json, subprocess, re
 
+# The reviewed scanner can run as a non-root user without a home directory.
+# Bind the one private project cache outside /root and use the official
+# Trivy global --cache-dir option for every CLI action.
+TRIVY_CACHE_DIRECTORY = "/trivy-cache"
+
+
+def cache_mount(cache_path):
+    return f"type=bind,source={cache_path},target={TRIVY_CACHE_DIRECTORY}"
+
+
+def trivy_command(scanner, cache, *docker_options):
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--pull",
+        "never",
+        *docker_options,
+        "--mount",
+        cache,
+        scanner["ref"],
+        "--cache-dir",
+        TRIVY_CACHE_DIRECTORY,
+    ]
+
 
 def run(*a, **kwargs):
     return subprocess.run(list(a), check=True, **kwargs)
@@ -121,7 +146,7 @@ def database_state(scanner, cache):
         cache + ",readonly",
         scanner["ref"],
     ]
-    prep = "cd /root/.cache/trivy && sha256sum db/trivy.db db/metadata.json java-db/trivy-java.db java-db/metadata.json"
+    prep = f"cd {TRIVY_CACHE_DIRECTORY} && sha256sum db/trivy.db db/metadata.json java-db/trivy-java.db java-db/metadata.json"
     hashes = get(*args, "-c", prep).splitlines()
     if len(hashes) != 4 or any(
         not re.fullmatch(r"[0-9a-f]{64}  (?:db|java-db)/[a-z.-]+", x) for x in hashes
@@ -130,7 +155,7 @@ def database_state(scanner, cache):
     result = {"hashes": hashes}
     for label, version in [("db", 2), ("java-db", 1)]:
         meta = json.loads(
-            get(*args, "-c", "cat /root/.cache/trivy/" + label + "/metadata.json")
+            get(*args, "-c", f"cat {TRIVY_CACHE_DIRECTORY}/{label}/metadata.json")
         )
         if meta.get("Version") != version:
             raise ValueError("Unexpected advisory database schema")
@@ -156,24 +181,18 @@ def scan_one(src, consumers, scanner, cache, out, go_base=None):
         if digest(ar) != src["archiveSha256"]:
             raise ValueError("Saved byte identity changed before scanning")
         manifest["archiveSha256"] = src["archiveSha256"]
-        cmd = [
-            "docker",
-            "run",
-            "--rm",
-            "--pull",
-            "never",
+        cmd = trivy_command(
+            scanner,
+            cache,
             "--network",
             "none",
             "--label",
             "shopmate.dot7=stage-scan",
             "--mount",
-            cache,
-            "--mount",
             f"type=bind,source={ar.parent.resolve()},target=/input,readonly",
             "--mount",
             f"type=bind,source={folder.resolve()},target=/reports",
-            scanner["ref"],
-        ]
+        )
         base = [
             "image",
             "--input",
@@ -315,19 +334,10 @@ def main():
             "A copy in the project private cache is required; do not share a writable database"
         )
     cache_path.mkdir(parents=True, exist_ok=True)
-    cache = f"type=bind,source={cache_path},target=/root/.cache/trivy"
+    cache = cache_mount(cache_path)
     try:
         # Only official scanner feeds, then run each image scanner offline with no Docker socket.
-        cmd = [
-            "docker",
-            "run",
-            "--rm",
-            "--pull",
-            "never",
-            "--mount",
-            cache,
-            scanner["ref"],
-        ]
+        cmd = trivy_command(scanner, cache)
         try:
             dbs = database_state(scanner, cache)
         except (ValueError, subprocess.CalledProcessError, KeyError):
