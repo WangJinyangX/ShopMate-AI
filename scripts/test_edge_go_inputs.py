@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import edge_go_inputs as g
@@ -44,7 +45,9 @@ class ExactGoInputs(unittest.TestCase):
         prefix = (
             g.CACHE + "/cache/download/" + g.escaped(self.mod) + "/@v/" + self.version
         )
-        module = {"Path": self.mod, "Version": self.version}
+        self.module_dir = g.CACHE + "/" + g.escaped(self.mod) + "@" + self.version
+        module = {"Path": self.mod, "Version": self.version, "Dir": self.module_dir}
+        self.main = {"Path": g.MAIN, "Main": True, "Dir": "/src"}
         self.downloads = [
             module
             | {
@@ -56,11 +59,28 @@ class ExactGoInputs(unittest.TestCase):
                 "GoModSum": h1(self.mod_data),
             }
         ]
-        self.selected = [{"Path": g.MAIN, "Main": True}, module]
+        self.selected = [self.main, module]
+        self.export_paths = {
+            g.BUILD_CACHE + "/std": digest("1"),
+            g.BUILD_CACHE + "/dep": digest("2"),
+        }
+        self.observed_exports = {
+            path: {"bytes": 1, "sha256": h} for path, h in self.export_paths.items()
+        }
         self.compiled = [
-            {"ImportPath": "stdlib", "Standard": True, "Export": "/cache/std"},
-            {"ImportPath": self.mod, "Module": module, "Export": "/cache/dep"},
-            {"ImportPath": g.MAIN, "Module": {"Path": g.MAIN, "Main": True}},
+            {
+                "ImportPath": "stdlib",
+                "Standard": True,
+                "Dir": "/usr/local/go/src/stdlib",
+                "Export": g.BUILD_CACHE + "/std",
+            },
+            {
+                "ImportPath": self.mod,
+                "Module": module,
+                "Dir": self.module_dir,
+                "Export": g.BUILD_CACHE + "/dep",
+            },
+            {"ImportPath": g.MAIN, "Dir": "/src", "Module": self.main},
         ]
         self.test_graph = [
             {k: v for k, v in row.items() if k != "Export"} for row in self.compiled
@@ -77,7 +97,7 @@ class ExactGoInputs(unittest.TestCase):
             "CGO_ENABLED": "0",
             "GOTOOLCHAIN": "local",
             "GOMODCACHE": g.CACHE,
-            "GOCACHE": "/cache",
+            "GOCACHE": g.BUILD_CACHE,
             "GOVERSION": "go1.27.5",
             "GOPROXY": "off",
             "GOSUMDB": "off",
@@ -132,7 +152,76 @@ class ExactGoInputs(unittest.TestCase):
             "stdlib": {"kind": "golang", "name": "stdlib", "version": "v1.27.5"},
             self.mod: {"kind": "golang", "name": self.mod, "version": self.version},
         }
+        self.base = {
+            "id": "sha256:" + digest("3"),
+            "configDigest": "sha256:" + digest("4"),
+            "platformId": "sha256:" + digest("4"),
+            "descriptorRoot": "sha256:" + digest("3"),
+            "selectedManifest": None,
+            "platform": "linux/amd64",
+            "orderedDiffIDs": ["sha256:" + digest("5")],
+        }
+        self.stage = {
+            "id": "sha256:" + digest("6"),
+            "configDigest": "sha256:" + digest("7"),
+            "platformId": "sha256:" + digest("7"),
+            "descriptorRoot": "sha256:" + digest("6"),
+            "selectedManifest": None,
+            "platform": "linux/amd64",
+            "orderedDiffIDs": ["sha256:" + digest("5"), "sha256:" + digest("8")],
+        }
+        # Synthetic small graphs, intentionally not the pinned public bytes.
+        self.vendors = {
+            "example.org/vendor-one": "v1.0.0",
+            "example.org/vendor-two": "v2.0.0",
+        }
+        trees = {}
+        manifests = {}
+        for root, (module, version) in zip(
+            g.VENDOR_MANIFESTS, self.vendors.items(), strict=True
+        ):
+            raw = (
+                "# " + module + " " + version + "\n## explicit\n" + module + "\n"
+            ).encode()
+            manifests[root] = (len(raw), g.sha(raw), 1)
+            meta = {"mode": 0o755, "uid": 0, "gid": 0}
+            trees[root] = {
+                "manifest": raw.decode(),
+                "entries": {
+                    "": meta | {"type": "directory"},
+                    "modules.txt": meta
+                    | {"type": "file", "bytes": len(raw), "sha256": g.sha(raw)},
+                    "source.go": meta
+                    | {"type": "file", "bytes": 3, "sha256": g.sha(b"src")},
+                },
+            }
+        for name, value in (
+            ("VENDOR_MANIFESTS", manifests),
+            ("VENDOR_COORDINATE_COUNT", 2),
+        ):
+            mocked = patch.object(g, name, value)
+            mocked.start()
+            self.addCleanup(mocked.stop)
+        tools = {}
+        for root, names in g.TOOL_ROOTS.items():
+            tools[root] = {"": meta | {"type": "directory"}} | {
+                name: meta | {"type": "file", "bytes": 3, "sha256": g.sha(b"elf")}
+                for name in names
+            }
+        self.compiler = {
+            "base": copy.deepcopy(self.base),
+            "stage": copy.deepcopy(self.stage),
+            "baseTrees": trees,
+            "stageTrees": copy.deepcopy(trees),
+            "baseTools": tools,
+            "stageTools": copy.deepcopy(tools),
+        }
         self.write()
+
+    def validate(self, linked=None):
+        return g.validate(
+            self.root, self.linked if linked is None else linked, self.base, self.stage
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -161,8 +250,10 @@ class ExactGoInputs(unittest.TestCase):
         write_records("test-result.json", self.tests)
         write_json("toolchain.json", self.env)
         write_json("physical-cache.json", self.physical)
+        write_json("physical-exports.json", self.observed_exports)
+        write_json("compiler-vendor.json", self.compiler)
         (self.root / "export-sha256.txt").write_text(
-            digest("1") + "  /cache/std\n" + digest("2") + "  /cache/dep\n",
+            "".join(h + "  " + path + "\n" for path, h in self.export_paths.items()),
             encoding="utf-8",
         )
         (self.root / "extracted-roots.txt").write_text(
@@ -209,7 +300,7 @@ class ExactGoInputs(unittest.TestCase):
             g.cache_rows("synthetic", stream)
 
     def test_exact_selected_compiled_and_metadata_only_are_not_conflated(self):
-        receipt = g.validate(self.root, self.linked)
+        receipt = self.validate()
         self.assertEqual(
             (
                 receipt["selectedCount"],
@@ -253,7 +344,14 @@ class ExactGoInputs(unittest.TestCase):
         raw["Results"][0]["Packages"].append(
             {"Identifier": {"PURL": "pkg:golang/example.org/history@v1.0.0"}}
         )
-        self.assertEqual(stages.check(raw, inputs)["requiredPackages"], 2)
+        with self.assertRaises(ValueError):
+            stages.check(raw, inputs)
+        self.assertEqual(receipt["compilerVendorCoordinateCount"], 2)
+        raw["Results"][0]["Packages"].extend(
+            {"Identifier": {"PURL": "pkg:golang/" + name + "@" + version}}
+            for name, version in (self.vendors | {"toolchain": "v1.27.5"}).items()
+        )
+        self.assertEqual(stages.check(raw, inputs)["requiredPackages"], 5)
 
     def test_wrong_zip_h1_and_mod_manifest_h1_and_missing_zip_fail(self):
         original = copy.deepcopy(self.physical)
@@ -270,19 +368,19 @@ class ExactGoInputs(unittest.TestCase):
                     self.physical["modules"][0]["files"][field] = value
                 self.write()
                 with self.assertRaises(ValueError):
-                    g.validate(self.root, self.linked)
+                    self.validate()
 
     def test_actual_scope_drift_and_missing_licenses_fail(self):
         original = copy.deepcopy(self.physical)
         self.physical["modules"][0]["files"][".zip"]["licenseFiles"] = {}
         self.write()
         with self.assertRaises(ValueError):
-            g.validate(self.root, self.linked)
+            self.validate()
         self.physical = original
         self.env["GOPROXY"] = "https://proxy.golang.org"
         self.write()
         with self.assertRaises(ValueError):
-            g.validate(self.root, self.linked)
+            self.validate()
         self.env["GOPROXY"] = "off"
         self.selected[1]["Replace"] = {
             "Path": "other.org/unreviewed",
@@ -290,42 +388,178 @@ class ExactGoInputs(unittest.TestCase):
         }
         self.write()
         with self.assertRaises(ValueError):
-            g.validate(self.root, self.linked)
+            self.validate()
 
     def test_modified_lock_compile_export_and_actual_test_fail_preserve_gate(self):
         (self.root / "go.sum").write_bytes(self.go_sum + b"unexpected")
         with self.assertRaises(ValueError):
-            g.validate(self.root, self.linked)
+            self.validate()
         self.write()
         (self.root / "export-sha256.txt").write_text(
-            digest("1") + "  /cache/std\n", encoding="utf-8"
+            digest("1") + "  " + g.BUILD_CACHE + "/std\n", encoding="utf-8"
         )
         with self.assertRaises(ValueError):
-            g.validate(self.root, self.linked)
+            self.validate()
         self.tests = [{"Action": "fail", "Package": g.MAIN}]
         self.write()
         with self.assertRaises(ValueError):
-            g.validate(self.root, self.linked)
+            self.validate()
 
     def test_duplicate_download_or_unknown_source_and_wrong_linked_fail(self):
         self.downloads.append(self.downloads[0])
         self.write()
         with self.assertRaises(ValueError):
-            g.validate(self.root, self.linked)
+            self.validate()
         self.downloads.pop()
         self.write()
         (self.root / "extracted-roots.txt").write_text(
             g.CACHE + "/example.org/not-reviewed@v1.0.0\n", encoding="utf-8"
         )
         with self.assertRaises(ValueError):
-            g.validate(self.root, self.linked)
+            self.validate()
         self.write()
         with self.assertRaises(ValueError):
-            g.validate(
-                self.root,
+            self.validate(
                 self.linked
-                | {"x": {"name": "example.org/unreviewed", "version": "v1.0.0"}},
+                | {"x": {"name": "example.org/unreviewed", "version": "v1.0.0"}}
             )
+
+    def test_exact_package_source_and_longest_owner(self):
+        original = copy.deepcopy(self.compiled)
+        for change in (
+            {"ImportPath": "other.example/package"},
+            {"Dir": "/unrelated/package"},
+            {"Module": self.compiled[1]["Module"] | {"Dir": "/tmp/not-ours"}},
+            {"ImportPath": self.mod + "/part", "Dir": self.module_dir},
+        ):
+            self.compiled = copy.deepcopy(original)
+            self.compiled[1].update(change)
+            self.write()
+            with self.assertRaises(ValueError):
+                self.validate()
+        self.compiled = copy.deepcopy(original)
+        self.compiled[1].update(
+            {"ImportPath": self.mod + "/part", "Dir": self.module_dir + "/part"}
+        )
+        self.write()
+        self.validate()
+        # A longer selected nested module owns its imports.
+        new = self.mod + "/part"
+        cached = copy.deepcopy(self.physical["modules"][0])
+        cached["module"] = new
+        self.physical["modules"].append(cached)
+        self.go_sum += (
+            f"{new} {self.version} {self.h1}\n"
+            f"{new} {self.version}/go.mod {h1(self.mod_data)}\n"
+        ).encode()
+        actual = self.module_dir.rsplit("@", 1)[0] + "/part@" + self.version
+        prefix = g.CACHE + "/cache/download/" + g.escaped(new) + "/@v/" + self.version
+        selected = {"Path": new, "Version": self.version, "Dir": actual}
+        self.selected.append(selected)
+        self.downloads.append(
+            self.downloads[0]
+            | selected
+            | {
+                "Info": prefix + ".info",
+                "GoMod": prefix + ".mod",
+                "Zip": prefix + ".zip",
+            }
+        )
+        self.write()
+        with (self.root / "extracted-roots.txt").open("a", encoding="utf8") as f:
+            f.write(actual + "\n")
+        with self.assertRaisesRegex(ValueError, "longest module owner"):
+            self.validate()
+
+    def test_orphan_ziphash_and_declared_export_not_actual(self):
+        self.physical["modules"][1]["files"][".ziphash"] = {
+            "bytes": 47,
+            "sha256": digest("c"),
+            "h1": self.h1,
+        }
+        self.write()
+        with self.assertRaisesRegex(ValueError, "Orphan"):
+            self.validate()
+        del self.physical["modules"][1]["files"][".ziphash"]
+        self.export_paths[g.BUILD_CACHE + "/std"] = digest("9")
+        self.write()
+        with self.assertRaisesRegex(ValueError, "export bytes"):
+            self.validate()
+        self.export_paths[g.BUILD_CACHE + "/std"] = digest("1")
+        del self.observed_exports[g.BUILD_CACHE + "/dep"]
+        self.write()
+        with self.assertRaisesRegex(ValueError, "export bytes"):
+            self.validate()
+
+    def test_capture_reads_actual_allowlisted_export_bytes(self):
+        files = {
+            "go-build/std": b"one",
+            "go-build/dep": b"two",
+            "go-build/unrelated": b"not retained",
+        }
+        entries = {"go-build": None} | files
+
+        class Tar:
+            def extractfile(self, entry):
+                return io.BytesIO(files[entry.name])
+
+        def stream(cid, path, visitor):
+            self.assertEqual(path, g.BUILD_CACHE)
+            for path, data in entries.items():
+                visitor(
+                    PurePosixPath(path),
+                    SimpleNamespace(
+                        name=path,
+                        size=len(data or b""),
+                        isdir=lambda: data is None,
+                        isfile=lambda: data is not None,
+                    ),
+                    Tar(),
+                )
+
+        expected = {
+            g.BUILD_CACHE + "/std": g.sha(b"one"),
+            g.BUILD_CACHE + "/dep": g.sha(b"two"),
+        }
+        self.assertEqual(
+            g.capture_exports("synthetic", stream, expected),
+            {k: {"bytes": 3, "sha256": v} for k, v in expected.items()},
+        )
+        del entries["go-build/std"]
+        with self.assertRaisesRegex(ValueError, "Missing actual"):
+            g.capture_exports("synthetic", stream, expected)
+        entries["go-build/std"] = None
+        with self.assertRaisesRegex(ValueError, "non-regular"):
+            g.capture_exports("synthetic", stream, expected)
+
+    def test_compiler_vendor_real_tree_and_stage_identity(self):
+        original = copy.deepcopy(self.compiler)
+        root = next(iter(g.VENDOR_MANIFESTS))
+        self.compiler["stageTrees"][root]["entries"]["source.go"]["sha256"] = digest(
+            "a"
+        )
+        self.write()
+        with self.assertRaisesRegex(ValueError, "source differs"):
+            self.validate()
+        self.compiler = copy.deepcopy(original)
+        for which in ("stageTrees", "baseTrees"):
+            tree = self.compiler[which][root]
+            tree["manifest"] += "unreviewed\n"
+            tree["entries"]["modules.txt"]["sha256"] = g.sha(tree["manifest"].encode())
+            tree["entries"]["modules.txt"]["bytes"] += len("unreviewed\n")
+        self.write()
+        with self.assertRaisesRegex(ValueError, "manifest identity differs"):
+            self.validate()
+        self.compiler = copy.deepcopy(original)
+        self.compiler["stageTools"]["/usr/local/go/bin"]["go"]["sha256"] = digest("6")
+        self.write()
+        with self.assertRaisesRegex(ValueError, "executables differ"):
+            self.validate()
+        self.compiler = copy.deepcopy(original)
+        self.compiler["stage"]["configDigest"] = "sha256:" + digest("a")
+        self.write()
+        with self.assertRaisesRegex(ValueError, "not bound"):
+            self.validate()
 
     def test_actual_zip_bytes_license_and_cache_escape_rules(self):
         self.assertEqual(g.unescape(g.escaped(self.mod)), self.mod)

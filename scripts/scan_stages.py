@@ -143,7 +143,7 @@ def database_state(scanner, cache):
     return result
 
 
-def scan_one(src, consumers, scanner, cache, out):
+def scan_one(src, consumers, scanner, cache, out, go_base=None):
     folder = out / src["id"].replace(":", "-")
     folder.mkdir()
     manifest = {
@@ -213,7 +213,26 @@ def scan_one(src, consumers, scanner, cache, out):
             n: digest(folder / n) for n in ("vuln.json", "sbom.cdx.json")
         }
         go_audit = folder / "go-stage-inputs" if "edge:stage" in consumers else None
-        installed = stage_inputs.installed(src["ref"], consumers, go_audit)
+        if go_audit is not None:
+            if go_base is None:
+                raise ValueError("Missing actual compiler base")
+
+            def verify_inventory_images():
+                for identity in (go_base, src):
+                    now = read_image(identity["ref"])
+                    if any(
+                        now[key] != identity[key]
+                        for key in ("id", "platformId", "platform", "orderedDiffIDs")
+                    ):
+                        raise ValueError("Compiler inventory image identity changed")
+
+            verify_inventory_images()
+            installed = stage_inputs.installed(
+                src["ref"], consumers, go_audit, go_base, src
+            )
+            verify_inventory_images()
+        else:
+            installed = stage_inputs.installed(src["ref"], consumers)
         if go_audit is not None:
             manifest["goInputReceiptSha256"] = digest(go_audit / "receipt.json")
         write(folder / "installed-inputs.json", installed)
@@ -332,7 +351,8 @@ def main():
             )
             entry["consumers"].append(label)
 
-        for ref, img in json.loads((d / "bases.json").read_bytes()).items():
+        bases = json.loads((d / "bases.json").read_bytes())
+        for ref, img in bases.items():
             add(img, "original-base:" + ref)
         for service, row in lineage["services"].items():
             for stage in ("stage", "final"):
@@ -363,7 +383,18 @@ def main():
             )
         rows = []
         for item in uniq.values():
-            result = scan_one(item["image"], item["consumers"], scanner, cache, out)
+            result = scan_one(
+                item["image"],
+                item["consumers"],
+                scanner,
+                cache,
+                out,
+                (
+                    bases[lineage["services"]["edge"]["stageBase"]]
+                    if "edge:stage" in item["consumers"]
+                    else None
+                ),
+            )
             rows.append(result)
             write(out / "index.json", rows)
         write(out / "database-end.json", database_state(scanner, cache))

@@ -131,10 +131,10 @@ def collect(root, revision):
             raise ValueError("Original installed package inventory differs")
         packages = json.loads((root / (folder + "installed-inputs.json")).read_bytes())
         if "edge:stage" in row["consumers"]:
-            from edge_go_inputs import RAW_FILES, validate
+            from edge_go_inputs import RAW_FILES, DERIVED_FILES, validate
 
             go_folder = folder + "go-stage-inputs/"
-            for name in sorted(RAW_FILES | {"physical-cache.json"}):
+            for name in sorted(RAW_FILES | DERIVED_FILES):
                 note(go_folder + name)
             receipt = load(go_folder + "receipt.json")
             if files[go_folder + "receipt.json"]["sha256"] != row.get(
@@ -142,12 +142,17 @@ def collect(root, revision):
             ):
                 raise ValueError("Actual Go input receipt differs from the stage")
             linked = {
-                k: v for k, v in packages.items() if not k.startswith("go-input:")
+                k: v
+                for k, v in packages.items()
+                if not k.startswith(("go-input:", "go-vendor:"))
             }
+            edge = graph["services"]["edge"]
             if validate(
-                root / go_folder, linked
+                root / go_folder, linked, bases[edge["stageBase"]], edge["stage"]
             ) != receipt or stage_inputs.go_stage_packages(receipt) != {
-                k: v for k, v in packages.items() if k.startswith("go-input:")
+                k: v
+                for k, v in packages.items()
+                if k.startswith(("go-input:", "go-vendor:"))
             }:
                 raise ValueError(
                     "Actual Go input closure/roles differ from original material"

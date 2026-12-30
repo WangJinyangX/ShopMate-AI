@@ -15,11 +15,15 @@ from urllib.parse import unquote
 
 
 @contextmanager
-def inspect_only(ref):
+def inspect_only(ref, identity=None):
     cid = subprocess.check_output(
         [
             "docker",
             "create",
+            "--pull",
+            "never",
+            "--platform",
+            "linux/amd64",
             "--network",
             "none",
             "--label",
@@ -33,6 +37,17 @@ def inspect_only(ref):
     if not re.fullmatch("[a-f0-9]{64}", cid):
         raise ValueError("Unexpected inspection container identity")
     try:
+        if identity is not None:
+            actual = subprocess.check_output(
+                ["docker", "container", "inspect", "--format", "{{.Image}}", cid],
+                text=True,
+            ).strip()
+            if actual not in {
+                identity["id"],
+                identity["platformId"],
+                identity["configDigest"],
+            }:
+                raise ValueError("Inspection container is not the selected image")
         yield cid
     finally:
         subprocess.run(
@@ -141,7 +156,7 @@ def go_buildinfo(cid, path):
 
 def go_stage_packages(receipt):
     """Raw image scanner must account for physical inputs, not only linked modules."""
-    return {
+    result = {
         "go-input:"
         + row["name"]
         + "@"
@@ -157,11 +172,30 @@ def go_stage_packages(receipt):
         }
         for row in receipt["roles"]
     }
+    for row in receipt["compilerVendor"]:
+        result["go-vendor:" + row["name"] + "@" + row["version"]] = {
+            "kind": "golang",
+            "name": row["name"],
+            "version": row["version"],
+            "scope": "actual-compiler-vendor-source",
+            "manifests": row["manifests"],
+        }
+    result["go-vendor:toolchain@" + "v" + receipt["toolchain"]["GOVERSION"][2:]] = {
+        "kind": "golang",
+        "name": "toolchain",
+        "version": "v" + receipt["toolchain"]["GOVERSION"][2:],
+        "scope": "actual-compiler-toolchain",
+    }
+    return result
 
 
-def installed(ref, consumers, go_audit_dir=None):
+def installed(ref, consumers, go_audit_dir=None, go_base=None, go_stage=None):
     result = {}
-    with inspect_only(ref) as cid:
+    if "edge:stage" in consumers and (
+        go_base is None or go_stage is None or go_stage["ref"] != ref
+    ):
+        raise ValueError("Actual Go compiler base and stage identity are required")
+    with inspect_only(ref, go_stage) as cid:
         if any(x in consumers for x in ("api:stage", "api:final")):
             result.update(npm_inventory(cid, "/app/backend/node_modules"))
         if "web:stage" in consumers:
@@ -176,8 +210,9 @@ def installed(ref, consumers, go_audit_dir=None):
             linked = go_buildinfo(cid, "/out/build-info.txt")
             result.update(linked)
             try:
-                capture(cid, stream, go_audit_dir)
-                receipt = validate(go_audit_dir, linked)
+                with inspect_only(go_base["ref"], go_base) as base_cid:
+                    capture(cid, stream, go_audit_dir, go_base, go_stage, base_cid)
+                receipt = validate(go_audit_dir, linked, go_base, go_stage)
             except GoEvidenceError as exc:
                 if go_audit_dir.is_dir():
                     (go_audit_dir / "validation-failure.json").write_text(

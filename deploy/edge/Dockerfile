@@ -2,7 +2,7 @@ FROM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f
 # The exact dependency-download layer is reusable for identical go.mod/go.sum.
 # Keep actual module cache bytes in this exported intermediate stage, not only
 # a shared mutable BuildKit cache. Only /out's runtime artifacts enter final.
-ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMODCACHE=/go/pkg/mod GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOENV=off GOPRIVATE="" GONOSUMDB="" GONOPROXY=""
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMODCACHE=/go/pkg/mod GOCACHE=/root/.cache/go-build GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOENV=off GOPRIVATE="" GONOSUMDB="" GONOPROXY=""
 WORKDIR /src
 COPY deploy/edge/go.mod deploy/edge/go.sum ./
 RUN mkdir -p /out/go-inputs && \
@@ -26,6 +26,7 @@ RUN --network=none export GOPROXY=off GOSUMDB=off && \
     go test -mod=readonly -trimpath -json . > /out/go-inputs/test-result.json && \
     test -z "$(gofmt -l main.go)" && \
     go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/caddy . && \
+    sha256sum -c /out/go-inputs/export-sha256.txt && \
     go mod verify > /out/go-inputs/compile-verify.txt && \
     find "$GOMODCACHE" -path "$GOMODCACHE/cache" -prune -o -type d -name "*@v*" -print > /tmp/edge-extracted-roots.txt && \
     sort -u /tmp/edge-extracted-roots.txt > /out/go-inputs/extracted-roots.txt && \

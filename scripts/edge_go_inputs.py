@@ -35,6 +35,29 @@ H1 = re.compile(r"h1:[A-Za-z0-9+/]{43}=")
 MODULE = re.compile(r"[A-Za-z0-9._~/-]+")
 VERSION = re.compile(r"v[0-9][A-Za-z0-9._+-]*")
 CACHE = "/go/pkg/mod"
+BUILD_CACHE = "/root/.cache/go-build"
+# Exact Go 1.27.5 public distribution source manifests. They are checked
+# against both actual trees (original base and selected immutable build stage).
+VENDOR_MANIFESTS = {
+    "/usr/local/go/src/vendor": (
+        986,
+        "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+        4,
+    ),
+    "/usr/local/go/src/cmd/vendor": (
+        5927,
+        "24e177a9f6bd5a310e19d09fe1d5cee5f8fee24779f93e97d8db33bfbf72b228",
+        12,
+    ),
+}
+VENDOR_COORDINATE_COUNT = 14
+TOOL_ROOTS = {
+    "/usr/local/go/bin": {"go", "gofmt"},
+    "/usr/local/go/pkg/tool/linux_amd64": {"asm", "compile", "link"},
+}
+DERIVED_FILES = frozenset(
+    {"physical-cache.json", "physical-exports.json", "compiler-vendor.json"}
+)
 MAIN = "shopmate-ai/edge"
 MAX_RAW = 128 * 1024 * 1024
 LICENSE = re.compile(
@@ -218,7 +241,292 @@ def cache_rows(cid, stream):
     }
 
 
-def capture(cid, stream, destination):
+def exact_path(path):
+    return (
+        isinstance(path, str)
+        and path.startswith("/")
+        and "\\" not in path
+        and all(x and x not in (".", "..") for x in path[1:].split("/"))
+    )
+
+
+def declared_exports(raw):
+    result = {}
+    for line in raw.decode().splitlines():
+        h, path = line.split(maxsplit=1)
+        need(
+            DIGEST.fullmatch(h)
+            and exact_path(path)
+            and path.startswith(BUILD_CACHE + "/")
+            and path not in result,
+            "Invalid actual Go export-artifact identity",
+        )
+        result[path] = h
+    need(result, "Missing actual compile export artifacts")
+    return result
+
+
+def regular_identity(entry, tf):
+    need(entry.isfile() and entry.size >= 0, "Unexpected actual non-regular material")
+    with tf.extractfile(entry) as f:
+        h = hashlib.sha256()
+        size = 0
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
+            size += len(chunk)
+    need(size == entry.size, "Incomplete actual material")
+    return {"bytes": size, "sha256": h.hexdigest()}
+
+
+def capture_exports(cid, stream, expected):
+    observed = {}
+    parents = set()
+    root = PurePosixPath(BUILD_CACHE).name
+    for path in expected:
+        for parent in PurePosixPath(path).parents:
+            if parent.as_posix() == BUILD_CACHE or parent.as_posix().startswith(
+                BUILD_CACHE + "/"
+            ):
+                parents.add(parent.as_posix())
+    seen_parents = set()
+
+    def visit(pp, entry, tf):
+        need(pp.parts[0] == root, "Wrong actual compiler export root")
+        path = "/".join([BUILD_CACHE, *pp.parts[1:]])
+        if path in parents:
+            need(
+                entry.isdir() and path not in seen_parents,
+                "Invalid actual compiler export ancestor",
+            )
+            seen_parents.add(path)
+        if path in expected:
+            need(path not in observed, "Duplicate actual compiler export")
+            observed[path] = regular_identity(entry, tf)
+
+    # Do not retain or export unrelated mutable-cache bytes.
+    stream(cid, BUILD_CACHE, visit)
+    need(
+        seen_parents == parents and set(observed) == set(expected),
+        "Missing actual compiler export material",
+    )
+    return observed
+
+
+def vendor_modules(raw, root):
+    size, digest, count = VENDOR_MANIFESTS[root]
+    need(
+        len(raw) == size and sha(raw) == digest,
+        "Go compiler public vendor manifest identity differs",
+    )
+    coords = set()
+    for line in raw.decode("utf-8").splitlines():
+        if line.startswith("# "):
+            words = line[2:].split()
+            need(len(words) == 2, "Unreviewed compiler vendor replacement")
+            key = coord(*words)
+            need(key not in coords, "Duplicate compiler vendor module")
+            coords.add(key)
+    need(len(coords) == count, "Incomplete compiler vendor graph")
+    return sorted(coords)
+
+
+def vendor_tree(cid, stream):
+    trees = {}
+    for root in VENDOR_MANIFESTS:
+        entries = {}
+        manifests = []
+
+        def visit(pp, entry, tf):
+            need(pp.parts[0] == "vendor", "Wrong actual compiler vendor tree root")
+            path = "/".join(pp.parts[1:])
+            need(
+                path not in entries and (not path or exact_path("/" + path)),
+                "Invalid compiler vendor path",
+            )
+            meta = {"mode": entry.mode, "uid": entry.uid, "gid": entry.gid}
+            if entry.isdir():
+                meta["type"] = "directory"
+            else:
+                need(entry.isfile(), "Unreviewed linked/special compiler vendor source")
+                meta["type"] = "file"
+                if path == "modules.txt":
+                    need(entry.size <= 65536, "Unexpected compiler vendor manifest")
+                    with tf.extractfile(entry) as source:
+                        raw = source.read()
+                    need(len(raw) == entry.size, "Incomplete compiler vendor manifest")
+                    manifests.append(raw.decode("utf8"))
+                    meta.update({"bytes": len(raw), "sha256": sha(raw)})
+                else:
+                    meta.update(regular_identity(entry, tf))
+            entries[path] = meta
+
+        stream(cid, root, visit)
+        need(len(manifests) == 1, "Missing actual compiler vendor manifest")
+        trees[root] = {"manifest": manifests[0], "entries": entries}
+    return trees
+
+
+def toolchain_tree(cid, stream):
+    trees = {}
+    for root in TOOL_ROOTS:
+        entries = {}
+
+        def visit(pp, entry, tf):
+            need(
+                pp.parts[0] == PurePosixPath(root).name,
+                "Wrong compiler executable tree",
+            )
+            path = "/".join(pp.parts[1:])
+            need(
+                path not in entries and (not path or exact_path("/" + path)),
+                "Invalid compiler executable path",
+            )
+            meta = {"mode": entry.mode, "uid": entry.uid, "gid": entry.gid}
+            if entry.isdir():
+                meta["type"] = "directory"
+            else:
+                meta["type"] = "file"
+                meta.update(regular_identity(entry, tf))
+            entries[path] = meta
+
+        stream(cid, root, visit)
+        trees[root] = entries
+    return trees
+
+
+def verify_compiler_tree(entries):
+    for path, item in entries.items():
+        need(
+            isinstance(item, dict)
+            and (path == "" or exact_path("/" + path))
+            and all(
+                type(item.get(k)) is int and item[k] >= 0
+                for k in ("mode", "uid", "gid")
+            ),
+            "Invalid actual compiler tree file identity",
+        )
+        if item.get("type") == "directory":
+            need(
+                set(item) == {"type", "mode", "uid", "gid"},
+                "Invalid compiler tree directory",
+            )
+        else:
+            need(
+                item.get("type") == "file"
+                and set(item) == {"type", "mode", "uid", "gid", "bytes", "sha256"}
+                and type(item["bytes"]) is int
+                and item["bytes"] >= 0
+                and DIGEST.fullmatch(item["sha256"]),
+                "Invalid compiler tree file",
+            )
+        if path:
+            parent = "" if "/" not in path else path.rsplit("/", 1)[0]
+            need(
+                entries.get(parent, {}).get("type") == "directory",
+                "Incomplete compiler tree hierarchy",
+            )
+    need(entries.get("", {}).get("type") == "directory", "Missing compiler tree root")
+
+
+def image_identity(obj):
+    identity = {
+        k: obj[k]
+        for k in (
+            "id",
+            "platformId",
+            "configDigest",
+            "descriptorRoot",
+            "selectedManifest",
+            "platform",
+            "orderedDiffIDs",
+        )
+    }
+    need(
+        identity["platform"] == "linux/amd64"
+        and all(
+            re.fullmatch(r"sha256:[0-9a-f]{64}", identity[k])
+            for k in ("id", "platformId", "configDigest", "descriptorRoot")
+        )
+        and (
+            identity["selectedManifest"] is None
+            or re.fullmatch(r"sha256:[0-9a-f]{64}", identity["selectedManifest"])
+        )
+        and identity["platformId"]
+        in {identity["configDigest"], identity["selectedManifest"]}
+        and identity["orderedDiffIDs"]
+        and all(
+            re.fullmatch(r"sha256:[0-9a-f]{64}", layer)
+            for layer in identity["orderedDiffIDs"]
+        ),
+        "Invalid exact compiler base/stage image identity",
+    )
+    return identity
+
+
+def verify_compiler_vendor(proof, base, stage):
+    expected_base, expected_stage = image_identity(base), image_identity(stage)
+    layers = expected_base["orderedDiffIDs"]
+    need(
+        set(proof)
+        == {"base", "stage", "baseTrees", "stageTrees", "baseTools", "stageTools"}
+        and proof["base"] == expected_base
+        and proof["stage"] == expected_stage
+        and expected_base["configDigest"] != expected_stage["configDigest"]
+        and expected_stage["orderedDiffIDs"][: len(layers)] == layers
+        and len(expected_stage["orderedDiffIDs"]) > len(layers),
+        "Compiler vendor source is not bound to the selected build",
+    )
+    need(
+        proof["baseTrees"] == proof["stageTrees"]
+        and set(proof["stageTrees"]) == set(VENDOR_MANIFESTS),
+        "Actual compiler vendor source differs from selected original base",
+    )
+    need(
+        proof["baseTools"] == proof["stageTools"]
+        and set(proof["stageTools"]) == set(TOOL_ROOTS),
+        "Actual compiler executables differ from selected original base",
+    )
+    for root, entries in proof["stageTools"].items():
+        verify_compiler_tree(entries)
+        need(
+            all(
+                entries.get(name, {}).get("type") == "file"
+                and entries[name]["bytes"] > 0
+                and entries[name]["mode"] & 0o111
+                for name in TOOL_ROOTS[root]
+            ),
+            "Missing actual executable compiler inputs",
+        )
+    coordinates = {}
+    for root, tree in proof["stageTrees"].items():
+        need(set(tree) == {"manifest", "entries"}, "Invalid compiler vendor tree")
+        raw = tree["manifest"].encode("utf8")
+        entries = tree["entries"]
+        verify_compiler_tree(entries)
+        manifest = entries.get("modules.txt", {})
+        need(
+            entries.get("", {}).get("type") == "directory"
+            and manifest.get("type") == "file"
+            and manifest.get("bytes") == len(raw)
+            and manifest.get("sha256") == sha(raw)
+            and len(entries) > 2,
+            "Missing actual compiler vendor tree material",
+        )
+        for key in vendor_modules(raw, root):
+            coordinates.setdefault(key, []).append(
+                {"root": root, "manifestSha256": sha(raw)}
+            )
+    need(
+        len(coordinates) == VENDOR_COORDINATE_COUNT,
+        "Missing compiler vendor coordinates",
+    )
+    return [
+        {"name": name, "version": version, "manifests": folders}
+        for (name, version), folders in sorted(coordinates.items())
+    ]
+
+
+def capture(cid, stream, destination, base, stage, base_cid):
     destination.mkdir()
     seen = set()
 
@@ -243,12 +551,28 @@ def capture(cid, stream, destination):
     stream(cid, "/out/go-inputs", visit)
     need(seen == RAW_FILES, "Missing original Go source/role receipts")
     physical = cache_rows(cid, stream)
-    (destination / "physical-cache.json").write_text(
-        json.dumps(physical, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    exports = capture_exports(
+        cid, stream, declared_exports((destination / "export-sha256.txt").read_bytes())
     )
+    vendor = {
+        "base": image_identity(base),
+        "stage": image_identity(stage),
+        "baseTrees": vendor_tree(base_cid, stream),
+        "stageTrees": vendor_tree(cid, stream),
+        "baseTools": toolchain_tree(base_cid, stream),
+        "stageTools": toolchain_tree(cid, stream),
+    }
+    for name, value in (
+        ("physical-cache.json", physical),
+        ("physical-exports.json", exports),
+        ("compiler-vendor.json", vendor),
+    ):
+        (destination / name).write_text(
+            json.dumps(value, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        )
 
 
-def validate(directory, linked):
+def validate(directory, linked, base, stage):
     raw = {name: (directory / name).read_bytes() for name in RAW_FILES}
     physical_raw = (directory / "physical-cache.json").read_bytes()
     physical = json.loads(physical_raw)
@@ -302,6 +626,10 @@ def validate(directory, linked):
                     ),
                     "Invalid actual module archive license identities",
                 )
+        need(
+            ".ziphash" not in row["files"] or ".zip" in row["files"],
+            "Orphan physical Go ZIP checksum",
+        )
         cache[key] = row["files"]
     hashes = {}
     for line in raw["lock-before.txt"].decode().splitlines():
@@ -330,7 +658,7 @@ def validate(directory, linked):
         and env.get("GOTOOLCHAIN") == "local"
         and env.get("GOMODCACHE") == CACHE
         and env.get("GOVERSION") == "go1.27.5"
-        and env.get("GOCACHE", "").startswith("/")
+        and env.get("GOCACHE") == BUILD_CACHE
         and env.get("GOPROXY") == env.get("GOSUMDB") == env.get("GOENV") == "off"
         and all(not env.get(k) for k in ("GOPRIVATE", "GONOPROXY", "GONOSUMDB")),
         "Unexpected Go toolchain/ABI",
@@ -394,7 +722,10 @@ def validate(directory, linked):
             "Unreviewed Go module replacement/selection",
         )
         if row.get("Main"):
-            need(row["Path"] == MAIN, "Unexpected Go main module")
+            need(
+                row["Path"] == MAIN and row.get("Dir") == "/src",
+                "Unexpected Go main module",
+            )
             main += 1
             continue
         key = coord(row["Path"], row["Version"])
@@ -404,7 +735,10 @@ def validate(directory, linked):
         )
         selected.add(key)
     need(
-        main == 1 and selected and selected == set(downloads),
+        main == 1
+        and selected
+        and selected == set(downloads)
+        and len({key[0] for key in selected}) == len(selected),
         "Selected Go graph/downloaded source differs",
     )
     need(
@@ -426,17 +760,22 @@ def validate(directory, linked):
         key = coord(unescape(module), unescape(version))
         roots.add(key)
     need(roots <= set(downloads), "Unreviewed extracted Go source material")
-    exports = {}
-    for line in raw["export-sha256.txt"].decode().splitlines():
-        h, path = line.split(maxsplit=1)
-        need(
-            DIGEST.fullmatch(h)
-            and path.startswith(env["GOCACHE"] + "/")
-            and ".." not in PurePosixPath(path).parts
-            and path not in exports,
-            "Invalid actual Go export-artifact identity",
-        )
-        exports[path] = h
+    exports = declared_exports(raw["export-sha256.txt"])
+    export_raw = (directory / "physical-exports.json").read_bytes()
+    observed = json.loads(export_raw)
+    need(
+        set(observed) == set(exports)
+        and all(
+            set(item) == {"bytes", "sha256"}
+            and type(item["bytes"]) is int
+            and item["bytes"] > 0
+            and item["sha256"] == exports[path]
+            for path, item in observed.items()
+        ),
+        "Actual final compiler export bytes differ",
+    )
+    compiler_raw = (directory / "compiler-vendor.json").read_bytes()
+    compiler_vendor = verify_compiler_vendor(json.loads(compiler_raw), base, stage)
 
     def package_roles(name, require_export):
         mods = {}
@@ -461,14 +800,66 @@ def validate(directory, linked):
                 actual_exports.add(package["Export"])
             module = package.get("Module")
             if package.get("Standard"):
-                need(not module, "Standard library attributed to external Go module")
+                need(
+                    not module
+                    and MODULE.fullmatch(path)
+                    and exact_path("/" + path)
+                    and package.get("Dir") == "/usr/local/go/src/" + path,
+                    "Standard library actual source differs",
+                )
                 continue
             need(
                 isinstance(module, dict) and not module.get("Replace"),
                 "Unknown actual Go package owner",
             )
+            # ForTest is restricted to this project's actual test graph.
+            canonical = path
+            if package.get("ForTest"):
+                suffix = " [" + MAIN + ".test]"
+                need(
+                    not require_export
+                    and package["ForTest"] == MAIN
+                    and path.endswith(suffix),
+                    "Unreviewed synthetic Go test package",
+                )
+                canonical = path[: -len(suffix)]
+                if canonical == MAIN + "_test":
+                    need(
+                        module.get("Main")
+                        and package.get("Name", "").endswith("_test"),
+                        "Unreviewed synthetic external Go test package",
+                    )
+                    canonical = MAIN
+            elif path == MAIN + ".test":
+                need(
+                    not require_export
+                    and module.get("Main")
+                    and package.get("Name") == "main",
+                    "Unreviewed generated Go test binary",
+                )
+                canonical = MAIN
+            need(
+                MODULE.fullmatch(canonical)
+                and all(x and x not in (".", "..") for x in canonical.split("/")),
+                "Unexpected Go package import path",
+            )
+            owners = [
+                name
+                for name in [MAIN, *(key[0] for key in selected)]
+                if canonical == name or canonical.startswith(name + "/")
+            ]
+            need(
+                owners and module["Path"] == max(owners, key=len),
+                "Go import path differs from exact longest module owner",
+            )
             if module.get("Main"):
-                need(module["Path"] == MAIN, "Wrong actual Go package main module")
+                need(
+                    module["Path"] == MAIN
+                    and module.get("Dir") == "/src"
+                    and canonical == MAIN
+                    and package.get("Dir") == "/src",
+                    "Wrong actual Go package main module",
+                )
                 continue
             key = coord(module["Path"], module["Version"])
             need(
@@ -476,6 +867,12 @@ def validate(directory, linked):
                 and key in selected
                 and (not require_export or package.get("Export")),
                 "Actual Go package input or compiler export missing",
+            )
+            module_dir = downloads[key]["Dir"]
+            expected_dir = module_dir + canonical[len(key[0]) :]
+            need(
+                module.get("Dir") == module_dir and package.get("Dir") == expected_dir,
+                "Actual Go package physical source directory differs",
             )
             mods.setdefault(key, []).append(path)
         need(
@@ -547,7 +944,11 @@ def validate(directory, linked):
     result = {
         "schema": 1,
         "rawSha256": {name: sha(data) for name, data in sorted(raw.items())}
-        | {"physical-cache.json": sha(physical_raw)},
+        | {
+            "physical-cache.json": sha(physical_raw),
+            "physical-exports.json": sha(export_raw),
+            "compiler-vendor.json": sha(compiler_raw),
+        },
         "toolchain": env,
         "selectedCount": len(selected),
         "physicalCoordinateCount": len(cache),
@@ -557,6 +958,8 @@ def validate(directory, linked):
         "testGraphModuleCount": len(test_roles),
         "linkedModuleCount": len(linked_set),
         "compileExportCount": len(exports),
+        "compilerVendor": compiler_vendor,
+        "compilerVendorCoordinateCount": len(compiler_vendor),
         "testInvocation": {
             "terminal": endings[0],
             "passedTests": test_count,
