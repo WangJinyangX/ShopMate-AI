@@ -36,9 +36,16 @@ def collect(root, revision):
 
     graph = load("built-lineage.json")
     plan = load("input-matrix.json")
-    load("bake.json")
+    definition = load("bake.json")
     bake = load("bake-metadata.json")
     execution = load("execution-identity.json")
+    from build_stages import expected_bake_plan, validate_context_proof
+
+    if definition != expected_bake_plan(plan):
+        raise ValueError("Original Bake definition differs from frozen context matrix")
+    validate_context_proof(
+        load("source-context-proof.json"), execution, files["bake.json"]["sha256"]
+    )
     if (
         any(x["revision"] != revision for x in (graph, plan, execution))
         or graph["tree"] != plan["tree"]

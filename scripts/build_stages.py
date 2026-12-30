@@ -1,6 +1,6 @@
 """Freeze exact Git build inputs. Execute local builds only inside the retained candidate window."""
 
-import argparse, hashlib, json, pathlib, re, subprocess, tarfile
+import argparse, hashlib, json, os, pathlib, re, subprocess, tarfile
 from stage_execution import require_local_slot, validate_hosted_build
 from stage_image_identity import bind, digest
 
@@ -30,8 +30,45 @@ def save(p, data):
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 
-def prepare(scope, revision, directory, source):
+def expected_bake_plan(evidence):
+    # Bake resolves local contexts from its invocation directory by default.
+    # The only authorized context is the separately verified Git archive.
     plan = {"group": {"candidate": {"targets": []}}, "target": {}}
+    services = evidence["services"]
+    scope = evidence["scope"]
+    if (
+        set(services) != set(STAGES)
+        or not re.fullmatch("[a-f0-9]{40}", evidence["revision"])
+        or not (
+            scope == "acceptance"
+            or re.fullmatch(r"(?:candidate-|dot7-a2-)[a-z0-9-]{2,28}", scope)
+        )
+    ):
+        raise ValueError("Unexpected frozen build matrix")
+    for service, (relative, stage) in STAGES.items():
+        spec = services[service]
+        tags = {
+            "final": f"shopmate-ai-{service}:{evidence['scope']}",
+            "stage": f"shopmate-ai-{service}:{evidence['scope']}-{stage}",
+        }
+        if spec["recipe"] != relative or spec["stage"] != stage or spec["tags"] != tags:
+            raise ValueError("Unexpected frozen build recipe or tag")
+        common = {
+            "context": ".",
+            "dockerfile": relative,
+            "platforms": ["linux/amd64"],
+            "args": {"VCS_REF": evidence["revision"]},
+        }
+        for name, tag in tags.items():
+            target = f"{service}-{name}"
+            plan["target"][target] = {**common, "tags": [tag]}
+            if name == "stage":
+                plan["target"][target]["target"] = stage
+            plan["group"]["candidate"]["targets"].append(target)
+    return plan
+
+
+def prepare(scope, revision, directory, source):
     evidence = {
         "revision": revision,
         "tree": get("git", "rev-parse", revision + "^{tree}"),
@@ -54,18 +91,6 @@ def prepare(scope, revision, directory, source):
             "final": f"shopmate-ai-{service}:{scope}",
             "stage": f"shopmate-ai-{service}:{scope}-{stage}",
         }
-        common = {
-            "context": str(source),
-            "dockerfile": relative,
-            "platforms": ["linux/amd64"],
-            "args": {"VCS_REF": revision},
-        }
-        for name, tag in tags.items():
-            target = f"{service}-{name}"
-            plan["target"][target] = {**common, "tags": [tag]}
-            if name == "stage":
-                plan["target"][target]["target"] = stage
-            plan["group"]["candidate"]["targets"].append(target)
         evidence["services"][service] = {
             "recipe": relative,
             "fileSha256": sha(source / relative),
@@ -74,9 +99,168 @@ def prepare(scope, revision, directory, source):
             "finalBase": froms[1][0],
             "tags": tags,
         }
-    save(directory / "bake.json", plan)
+    save(directory / "bake.json", expected_bake_plan(evidence))
     save(directory / "input-matrix.json", evidence)
     return evidence
+
+
+def verify_frozen_context(out, source, evidence):
+    if (
+        out.resolve() != out
+        or source != out / "source"
+        or source.resolve() != source
+        or not source.is_dir()
+        or source.is_symlink()
+    ):
+        raise ValueError("Unexpected frozen source directory")
+    archive = out / "source.tar"
+    if (
+        not archive.is_file()
+        or archive.is_symlink()
+        or sha(archive) != evidence.get("sourceArchiveSha256")
+    ):
+        raise ValueError("Frozen source archive identity differs")
+    files, directories, seen = set(), set(), set()
+    with tarfile.open(archive, "r:") as tar:
+        for item in tar:
+            path = pathlib.PurePosixPath(item.name)
+            name = path.as_posix()
+            if (
+                path.is_absolute()
+                or not path.parts
+                or "\\" in item.name
+                or any(
+                    part in ("", ".", "..") for part in item.name.rstrip("/").split("/")
+                )
+                or name in seen
+            ):
+                raise ValueError("Unexpected frozen source member")
+            seen.add(name)
+            for parent in path.parents:
+                if parent.parts:
+                    directories.add(parent.as_posix())
+            actual = source.joinpath(*path.parts)
+            if (
+                not actual.resolve().is_relative_to(source)
+                or actual.is_symlink()
+                or actual.resolve() != actual
+            ):
+                raise ValueError("Frozen source path escaped its exact context")
+            if item.isdir():
+                if not actual.is_dir():
+                    raise ValueError("Frozen source directory changed")
+                directories.add(name)
+            else:
+                if (
+                    not item.isfile()
+                    or not actual.is_file()
+                    or actual.stat().st_size != item.size
+                ):
+                    raise ValueError("Frozen source file changed")
+                with tar.extractfile(item) as archived:
+                    expected = hashlib.file_digest(archived, "sha256").hexdigest()
+                if sha(actual) != expected:
+                    raise ValueError("Frozen source file bytes changed")
+                files.add(name)
+    actual_files, actual_directories = set(), set()
+    for path in source.rglob("*"):
+        if path.is_symlink() or path.resolve() != path:
+            raise ValueError("Unexpected linked frozen source path")
+        name = path.relative_to(source).as_posix()
+        if path.is_dir():
+            actual_directories.add(name)
+        elif path.is_file():
+            actual_files.add(name)
+        else:
+            raise ValueError("Unexpected frozen source path type")
+    if files != actual_files or directories != actual_directories:
+        raise ValueError("Frozen source member set changed")
+    if not all(
+        sha(source / spec["recipe"]) == spec["fileSha256"]
+        for spec in evidence["services"].values()
+    ):
+        raise ValueError("Frozen Dockerfile evidence changed")
+    return {
+        "files": len(files),
+        "directories": len(directories),
+        "sourceArchiveSha256": evidence["sourceArchiveSha256"],
+        "contextMode": "frozen-source-cwd",
+    }
+
+
+def validate_context_proof(proof, execution, definition_sha):
+    if (
+        set(proof)
+        != {
+            "files",
+            "directories",
+            "sourceArchiveSha256",
+            "contextMode",
+            "bakeDefinitionSha256",
+        }
+        or proof["contextMode"] != "frozen-source-cwd"
+        or type(proof["files"]) is not int
+        or proof["files"] <= 0
+        or type(proof["directories"]) is not int
+        or proof["directories"] < 0
+        or not re.fullmatch("[a-f0-9]{64}", proof["sourceArchiveSha256"])
+        or proof["sourceArchiveSha256"] != execution["sourceArchiveSha256"]
+        or proof["bakeDefinitionSha256"] != definition_sha
+    ):
+        raise ValueError("Actual frozen Bake context evidence differs")
+
+
+def run_scoped_bake(out, source, evidence):
+    # Preserve the default filesystem entitlement checks. Fail rather than
+    # accepting an ambient override which changes the context resolution or
+    # disables those checks. No fs.read/allow flags are necessary here.
+    if os.environ.get("BUILDX_BAKE_FILE_RELATIVE_PATHS", "") not in (
+        "",
+        "0",
+        "false",
+        "False",
+        "FALSE",
+    ):
+        raise ValueError("Unexpected Bake relative path configuration")
+    if os.environ.get("BUILDX_BAKE_ENTITLEMENTS_FS", "") not in (
+        "",
+        "1",
+        "true",
+        "True",
+        "TRUE",
+    ):
+        raise ValueError("Bake filesystem checks must remain enabled")
+    definition = out / "bake.json"
+    metadata = out / "bake-metadata.json"
+    if (
+        not definition.is_file()
+        or definition.is_symlink()
+        or definition.resolve() != definition
+        or json.loads(definition.read_bytes()) != expected_bake_plan(evidence)
+        or metadata.exists()
+        or metadata.is_symlink()
+    ):
+        raise ValueError("Unexpected scoped Bake definition or output")
+    proof = verify_frozen_context(out, source, evidence)
+    proof["bakeDefinitionSha256"] = sha(definition)
+    validate_context_proof(proof, evidence, sha(definition))
+    save(out / "source-context-proof.json", proof)
+    run(
+        [
+            "docker",
+            "buildx",
+            "bake",
+            "--file",
+            str(definition),
+            "--load",
+            "--metadata-file",
+            str(metadata),
+            "--progress",
+            "plain",
+            "candidate",
+        ],
+        cwd=source,
+    )
 
 
 def inspect(ref):
@@ -295,21 +479,7 @@ def main():
                 == 0
             ):
                 raise ValueError("Existing scoped candidate tag")
-    run(
-        [
-            "docker",
-            "buildx",
-            "bake",
-            "--file",
-            str(out / "bake.json"),
-            "--load",
-            "--metadata-file",
-            str(out / "bake-metadata.json"),
-            "--progress",
-            "plain",
-            "candidate",
-        ]
-    )
+    run_scoped_bake(out, source, evidence)
     meta = json.loads((out / "bake-metadata.json").read_bytes())
     for svc, spec in evidence["services"].items():
         for which, k in [("stage", "stageBase"), ("final", "finalBase")]:
