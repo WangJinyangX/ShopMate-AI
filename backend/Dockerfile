@@ -1,8 +1,11 @@
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS dependencies
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS dependencies
 WORKDIR /app/backend
 ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
 RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/apk/repositories \
+    && apk --timeout 60 update \
+    && apk --timeout 60 upgrade \
     && apk --timeout 60 add --no-cache poppler-utils \
+    && rm -rf /var/cache/apk/* \
     && awk 'BEGIN { RS=""; FS="\n" } /(^|\n)P:poppler-utils(\n|$)/ { for (i=1; i<=NF; i++) if ($i ~ /^[PVLoc]:/) print $i }' /lib/apk/db/installed > /tmp/poppler-utils.apk-info \
     && grep -qx 'P:poppler-utils' /tmp/poppler-utils.apk-info \
     && for f in /usr/bin/pdfinfo /usr/bin/pdftotext /usr/bin/pdftoppm; do apk info --who-owns "$f" | grep -q 'poppler-utils-' || exit 1; done \
@@ -14,7 +17,7 @@ ARG NPM_PREFER_OFFLINE=false
 RUN --mount=type=cache,id=shopmate-api-npm24,target=/root/.npm,sharing=locked \
     npm ci --omit=dev --registry="${NPM_REGISTRY}" --prefer-offline="${NPM_PREFER_OFFLINE}"
 
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
 WORKDIR /app/backend
 ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
 RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/apk/repositories \

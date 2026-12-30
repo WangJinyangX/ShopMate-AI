@@ -6,6 +6,7 @@ from pathlib import Path
 from collections import Counter
 from stage_execution import require_local_slot
 import stage_inputs
+from stage_scan_schema import normalize_packages, normalize_scoped_npm
 from importlib.util import spec_from_file_location, module_from_spec
 
 _build_spec = spec_from_file_location(
@@ -82,6 +83,9 @@ def findings(report, sbom, src, consumers):
     results = report.get("Results")
     if not isinstance(results, list):
         raise ValueError("Missing actual package scan results")
+    report, _ = normalize_packages(report, sbom)
+    sbom, _ = normalize_scoped_npm(report, sbom)
+    results = report["Results"]
     os_packages = {
         (v["Name"], v["Version"])
         for r in results
@@ -166,6 +170,12 @@ def database_state(scanner, cache):
     return result
 
 
+def stage_scan_timeout(consumers):
+    # The real Go compiler stage also carries all verified module source archives.
+    # Allow sufficient time without dropping any vulnerability or secret scanner.
+    return ["--timeout", "25m"] if "edge:stage" in consumers else []
+
+
 def scan_one(src, consumers, scanner, cache, out, go_base=None):
     folder = out / src["id"].replace(":", "-")
     folder.mkdir()
@@ -195,6 +205,7 @@ def scan_one(src, consumers, scanner, cache, out, go_base=None):
         )
         base = [
             "image",
+            *stage_scan_timeout(consumers),
             "--input",
             "/input/" + ar.name,
             "--offline-scan",
@@ -254,10 +265,13 @@ def scan_one(src, consumers, scanner, cache, out, go_base=None):
             manifest["goInputReceiptSha256"] = digest(go_audit / "receipt.json")
         write(folder / "installed-inputs.json", installed)
         manifest["installedInputsSha256"] = digest(folder / "installed-inputs.json")
-        manifest["actualPackages"] = stage_inputs.check(original, installed)
+        original_sbom = json.loads((folder / "sbom.cdx.json").read_bytes())
+        manifest["actualPackages"] = stage_inputs.check(
+            original, installed, original_sbom
+        )
         manifest["counts"], manifest["coverage"] = findings(
-            json.loads((folder / "vuln.json").read_bytes()),
-            json.loads((folder / "sbom.cdx.json").read_bytes()),
+            original,
+            original_sbom,
             src,
             consumers,
         )

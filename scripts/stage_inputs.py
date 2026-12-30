@@ -12,6 +12,7 @@ import re
 import subprocess
 import tarfile
 from urllib.parse import unquote
+from stage_scan_schema import verified_go_case_coverage
 
 
 @contextmanager
@@ -248,9 +249,14 @@ def actual_packages(report):
     return result
 
 
-def check(report, inventory):
+def check(report, inventory, sbom=None):
     need = {(p["kind"], p["name"], p["version"]) for p in inventory.values()}
-    missing = need - actual_packages(report)
+    observed = actual_packages(report)
+    if sbom is not None and need - observed:
+        observed, _ = verified_go_case_coverage(
+            report, sbom, inventory, actual_packages
+        )
+    missing = need - observed
     if missing:
         raise ValueError(
             "Scanner missed %d actual npm/Go package identities" % len(missing)
