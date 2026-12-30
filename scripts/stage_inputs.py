@@ -121,7 +121,11 @@ def go_buildinfo(cid, path):
         }
         for line in content.splitlines():
             words = line.split()
+            if words[:1] == ["=>"]:
+                raise ValueError("Unreviewed linked Go module replacement")
             if words[:1] == ["dep"] and len(words) >= 3:
+                if words[1] in result:
+                    raise ValueError("Duplicate linked Go module identity")
                 result[words[1]] = {
                     "kind": "golang",
                     "name": words[1],
@@ -135,7 +139,27 @@ def go_buildinfo(cid, path):
     return result
 
 
-def installed(ref, consumers):
+def go_stage_packages(receipt):
+    """Raw image scanner must account for physical inputs, not only linked modules."""
+    return {
+        "go-input:"
+        + row["name"]
+        + "@"
+        + row["version"]: {
+            "kind": row["kind"],
+            "name": row["name"],
+            "version": row["version"],
+            "manifestSha256": row["manifestSha256"],
+            "sourceArchive": row["sourceArchive"],
+            "selected": row["selected"],
+            "extracted": row["extracted"],
+            "linked": row["linked"],
+        }
+        for row in receipt["roles"]
+    }
+
+
+def installed(ref, consumers, go_audit_dir=None):
     result = {}
     with inspect_only(ref) as cid:
         if any(x in consumers for x in ("api:stage", "api:final")):
@@ -143,7 +167,29 @@ def installed(ref, consumers):
         if "web:stage" in consumers:
             result.update(npm_inventory(cid, "/app/frontend/node_modules"))
         if "edge:stage" in consumers:
-            result.update(go_buildinfo(cid, "/out/build-info.txt"))
+            from edge_go_inputs import GoEvidenceError, capture, validate
+
+            if go_audit_dir is None:
+                raise ValueError(
+                    "Original actual Go input/cache evidence is required for the build stage"
+                )
+            linked = go_buildinfo(cid, "/out/build-info.txt")
+            result.update(linked)
+            try:
+                capture(cid, stream, go_audit_dir)
+                receipt = validate(go_audit_dir, linked)
+            except GoEvidenceError as exc:
+                if go_audit_dir.is_dir():
+                    (go_audit_dir / "validation-failure.json").write_text(
+                        json.dumps({"status": "unresolved", "fixedReason": str(exc)})
+                        + "\n",
+                        encoding="utf-8",
+                    )
+                raise
+            (go_audit_dir / "receipt.json").write_text(
+                json.dumps(receipt, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+            )
+            result.update(go_stage_packages(receipt))
         if "edge:final" in consumers:
             result.update(go_buildinfo(cid, "/usr/share/caddy/build-info.txt"))
     return result

@@ -207,13 +207,18 @@ def scan_one(src, consumers, scanner, cache, out):
             "/reports/vuln.json",
         )
         original = json.loads((folder / "vuln.json").read_bytes())
-        installed = stage_inputs.installed(src["ref"], consumers)
-        write(folder / "installed-inputs.json", installed)
-        manifest["installedInputsSha256"] = digest(folder / "installed-inputs.json")
-        manifest["actualPackages"] = stage_inputs.check(original, installed)
+        # Retain original hashes before any independent inventory or coverage
+        # failure. An unmeasured scope is never an empty finding list.
         manifest["rawSha256"] = {
             n: digest(folder / n) for n in ("vuln.json", "sbom.cdx.json")
         }
+        go_audit = folder / "go-stage-inputs" if "edge:stage" in consumers else None
+        installed = stage_inputs.installed(src["ref"], consumers, go_audit)
+        if go_audit is not None:
+            manifest["goInputReceiptSha256"] = digest(go_audit / "receipt.json")
+        write(folder / "installed-inputs.json", installed)
+        manifest["installedInputsSha256"] = digest(folder / "installed-inputs.json")
+        manifest["actualPackages"] = stage_inputs.check(original, installed)
         manifest["counts"], manifest["coverage"] = findings(
             json.loads((folder / "vuln.json").read_bytes()),
             json.loads((folder / "sbom.cdx.json").read_bytes()),
