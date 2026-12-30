@@ -104,6 +104,60 @@ def prepare(scope, revision, directory, source):
     return evidence
 
 
+def checked_archive_member(item, seen):
+    path = pathlib.PurePosixPath(item.name)
+    name = path.as_posix()
+    if (
+        path.is_absolute()
+        or not path.parts
+        or "\\" in item.name
+        or any(part in ("", ".", "..") for part in item.name.rstrip("/").split("/"))
+        or name in seen
+        or not (item.isfile() or item.isdir())
+    ):
+        raise ValueError("Unexpected frozen source member")
+    seen.add(name)
+    return path
+
+
+def archive_context_counts(archive):
+    files, directories, seen = set(), set(), set()
+    with tarfile.open(archive, "r:") as tar:
+        for item in tar:
+            path = checked_archive_member(item, seen)
+            directories.update(
+                parent.as_posix() for parent in path.parents if parent.parts
+            )
+            (directories if item.isdir() else files).add(path.as_posix())
+    if not files or files & directories:
+        raise ValueError("Invalid frozen source archive inventory")
+    return {"files": len(files), "directories": len(directories)}
+
+
+def valid_source_counts(counts):
+    return (
+        isinstance(counts, dict)
+        and set(counts) == {"files", "directories"}
+        and type(counts["files"]) is int
+        and counts["files"] > 0
+        and type(counts["directories"]) is int
+        and counts["directories"] >= 0
+    )
+
+
+def verify_source_archive_counts(out, execution):
+    archive = out / "source.tar"
+    if (
+        not archive.is_file()
+        or archive.is_symlink()
+        or archive.resolve() != archive
+        or sha(archive) != execution.get("sourceArchiveSha256")
+        or not valid_source_counts(execution.get("sourceContextCounts"))
+        or archive_context_counts(archive) != execution.get("sourceContextCounts")
+    ):
+        raise ValueError("Original frozen source archive inventory differs")
+
+
 def verify_frozen_context(out, source, evidence):
     if (
         out.resolve() != out
@@ -123,19 +177,8 @@ def verify_frozen_context(out, source, evidence):
     files, directories, seen = set(), set(), set()
     with tarfile.open(archive, "r:") as tar:
         for item in tar:
-            path = pathlib.PurePosixPath(item.name)
+            path = checked_archive_member(item, seen)
             name = path.as_posix()
-            if (
-                path.is_absolute()
-                or not path.parts
-                or "\\" in item.name
-                or any(
-                    part in ("", ".", "..") for part in item.name.rstrip("/").split("/")
-                )
-                or name in seen
-            ):
-                raise ValueError("Unexpected frozen source member")
-            seen.add(name)
             for parent in path.parents:
                 if parent.parts:
                     directories.add(parent.as_posix())
@@ -173,8 +216,13 @@ def verify_frozen_context(out, source, evidence):
             actual_files.add(name)
         else:
             raise ValueError("Unexpected frozen source path type")
-    if files != actual_files or directories != actual_directories:
-        raise ValueError("Frozen source member set changed")
+    if (
+        files != actual_files
+        or directories != actual_directories
+        or {"files": len(files), "directories": len(directories)}
+        != evidence.get("sourceContextCounts")
+    ):
+        raise ValueError("Frozen source member set or original counts changed")
     if not all(
         sha(source / spec["recipe"]) == spec["fileSha256"]
         for spec in evidence["services"].values()
@@ -203,6 +251,9 @@ def validate_context_proof(proof, execution, definition_sha):
         or proof["files"] <= 0
         or type(proof["directories"]) is not int
         or proof["directories"] < 0
+        or not valid_source_counts(execution.get("sourceContextCounts"))
+        or {"files": proof["files"], "directories": proof["directories"]}
+        != execution.get("sourceContextCounts")
         or not re.fullmatch("[a-f0-9]{64}", proof["sourceArchiveSha256"])
         or proof["sourceArchiveSha256"] != execution["sourceArchiveSha256"]
         or proof["bakeDefinitionSha256"] != definition_sha
@@ -438,6 +489,7 @@ def main():
         f.extractall(source, filter="data")
     evidence = prepare(x.scope, x.revision, out, source)
     evidence["sourceArchiveSha256"] = sha(archive)
+    evidence["sourceContextCounts"] = archive_context_counts(archive)
     evidence["dockerVersion"] = get(
         "docker", "version", "--format", "{{.Server.Version}}"
     )

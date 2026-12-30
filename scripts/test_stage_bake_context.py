@@ -39,6 +39,7 @@ class FrozenBakeContext(unittest.TestCase):
                 "dot7-a2-fixture", "a" * 40, self.out, self.source
             )
         self.evidence["sourceArchiveSha256"] = b.sha(archive)
+        self.evidence["sourceContextCounts"] = b.archive_context_counts(archive)
         self.definition = self.out / "bake.json"
         self.plan = json.loads(self.definition.read_bytes())
 
@@ -82,9 +83,27 @@ class FrozenBakeContext(unittest.TestCase):
             proof | {"sourceArchiveSha256": "b" * 64},
             proof | {"contextMode": "unreviewed-context"},
             proof | {"files": 0},
+            proof | {"files": 1, "directories": 0},
+            {k: v for k, v in proof.items() if k != "directories"},
         ):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 b.validate_context_proof(changed, self.evidence, b.sha(self.definition))
+
+    def test_reopen_requires_exact_archive_counts_and_bytes(self):
+        archive = self.out / "source.tar"
+        b.verify_source_archive_counts(self.out, self.evidence)
+        for execution in (
+            self.evidence | {"sourceContextCounts": {"files": 1, "directories": 0}},
+            self.evidence | {"sourceContextCounts": {"files": True, "directories": 0}},
+            {k: v for k, v in self.evidence.items() if k != "sourceContextCounts"},
+            self.evidence | {"sourceArchiveSha256": "a" * 64},
+        ):
+            with self.subTest(execution=execution), self.assertRaises(ValueError):
+                b.verify_source_archive_counts(self.out, execution)
+        with archive.open("ab") as f:
+            f.write(b"changed")
+        with self.assertRaises(ValueError):
+            b.verify_source_archive_counts(self.out, self.evidence)
 
     def test_no_ambient_context_or_entitlement_weakening(self):
         for env in (

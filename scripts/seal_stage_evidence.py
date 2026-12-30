@@ -39,10 +39,15 @@ def collect(root, revision):
     definition = load("bake.json")
     bake = load("bake-metadata.json")
     execution = load("execution-identity.json")
-    from build_stages import expected_bake_plan, validate_context_proof
+    from build_stages import (
+        expected_bake_plan,
+        validate_context_proof,
+        verify_source_archive_counts,
+    )
 
     if definition != expected_bake_plan(plan):
         raise ValueError("Original Bake definition differs from frozen context matrix")
+    verify_source_archive_counts(root, execution)
     validate_context_proof(
         load("source-context-proof.json"), execution, files["bake.json"]["sha256"]
     )
