@@ -28,8 +28,10 @@ const final = (answer, extra = {}) => ({
 export function syntheticChat(messages) {
   const lastUser = messages.findLastIndex((m) => m.role === "user" && !m.name),
     question = messages[lastUser]?.content ?? "";
-  const warehousePolicy = /青岚/.test(question) && /双仓|北仓|南仓/.test(question);
-  const unknownPaymentPolicy = warehousePolicy && /另一家支付机构|四小时/.test(question);
+  const warehousePolicy =
+    /青岚/.test(question) && /双仓|北仓|南仓/.test(question);
+  const unknownPaymentPolicy =
+    warehousePolicy && /另一家支付机构|四小时/.test(question);
   const toolMessages = messages
     .slice(lastUser + 1)
     .filter((m) => m.role === "tool");
