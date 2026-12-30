@@ -599,7 +599,10 @@ def physical_goenv_off(stage):
         with archive.open("rb") as stream:
             if identity(os.fstat(stream.fileno())) != identity(before):
                 return False
-            if hashlib.file_digest(stream, "sha256").hexdigest() != stage["archiveSha256"]:
+            if (
+                hashlib.file_digest(stream, "sha256").hexdigest()
+                != stage["archiveSha256"]
+            ):
                 return False
             stream.seek(0)
             with tarfile.open(fileobj=stream, mode="r:") as saved:
@@ -621,7 +624,8 @@ def physical_goenv_off(stage):
                     return False
                 config = json.loads(raw)
             if not (
-                identity(os.fstat(stream.fileno())) == identity(archive.lstat())
+                identity(os.fstat(stream.fileno()))
+                == identity(archive.lstat())
                 == identity(before)
             ):
                 return False
@@ -729,7 +733,8 @@ def validate(directory, linked, base, stage):
         and env.get("GOPROXY") == env.get("GOSUMDB") == "off"
         and (
             env.get("GOENV") == "off"
-            or env.get("GOENV") == "" and physical_goenv_off(stage)
+            or env.get("GOENV") == ""
+            and physical_goenv_off(stage)
         )
         and all(not env.get(k) for k in ("GOPRIVATE", "GONOPROXY", "GONOSUMDB")),
         "Unexpected Go toolchain/ABI",
