@@ -1,13 +1,37 @@
 FROM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4 AS build
-ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+# The exact dependency-download layer is reusable for identical go.mod/go.sum.
+# Keep actual module cache bytes in this exported intermediate stage, not only
+# a shared mutable BuildKit cache. Only /out's runtime artifacts enter final.
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMODCACHE=/go/pkg/mod GOCACHE=/root/.cache/go-build GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOENV=off GOPRIVATE="" GONOSUMDB="" GONOPROXY=""
 WORKDIR /src
 COPY deploy/edge/go.mod deploy/edge/go.sum ./
-RUN --mount=type=cache,id=shopmate-edge-go-mod,target=/go/pkg/mod go mod download
+RUN mkdir -p /out/go-inputs && \
+    sha256sum go.mod go.sum > /out/go-inputs/lock-before.txt && \
+    go mod download -json all > /out/go-inputs/downloads.json && \
+    go mod verify > /out/go-inputs/download-verify.txt && \
+    sha256sum -c /out/go-inputs/lock-before.txt
 COPY deploy/edge/main.go ./
-RUN --mount=type=cache,id=shopmate-edge-go-mod,target=/go/pkg/mod --mount=type=cache,id=shopmate-edge-go-build,target=/root/.cache/go-build \
-    go mod verify && \
+# Build, enumerate actual package roles and run existing package tests offline.
+# JSON go-tool records plus physical cache within this same image bind the
+# source/module/compile/test graph and the linked final binary separately.
+RUN --network=none export GOPROXY=off GOSUMDB=off && \
+    go env -json GOOS GOARCH GOHOSTOS GOHOSTARCH CGO_ENABLED GOTOOLCHAIN GOVERSION GOMODCACHE GOCACHE GOPROXY GOSUMDB GOENV GONOSUMDB GONOPROXY GOPRIVATE > /out/go-inputs/toolchain.json && \
+    go list -mod=readonly -m -json all > /out/go-inputs/selected.json && \
+    go list -mod=readonly -trimpath -deps -export -json . > /out/go-inputs/compile-packages.json && \
+    go list -mod=readonly -trimpath -deps -test -json . > /out/go-inputs/test-packages.json && \
+    go list -mod=readonly -trimpath -deps -export -f '{{if .Export}}{{.Export}}{{end}}' . > /tmp/edge-export-paths.txt && \
+    sed '/^$/d' /tmp/edge-export-paths.txt | sort -u > /tmp/edge-export-paths-sorted.txt && \
+    xargs -r sha256sum < /tmp/edge-export-paths-sorted.txt > /out/go-inputs/export-sha256.txt && \
+    test -s /out/go-inputs/export-sha256.txt && \
+    go test -mod=readonly -trimpath -json . > /out/go-inputs/test-result.json && \
     test -z "$(gofmt -l main.go)" && \
     go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/caddy . && \
+    sha256sum -c /out/go-inputs/export-sha256.txt && \
+    go mod verify > /out/go-inputs/compile-verify.txt && \
+    find "$GOMODCACHE" -path "$GOMODCACHE/cache" -prune -o -type d -name "*@v*" -print > /tmp/edge-extracted-roots.txt && \
+    sort -u /tmp/edge-extracted-roots.txt > /out/go-inputs/extracted-roots.txt && \
+    sha256sum -c /out/go-inputs/lock-before.txt && \
+    cp go.mod go.sum /out/go-inputs/ && \
     go version -m /out/caddy > /out/build-info.txt && \
     go list -deps -f '{{if .Module}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}}{{end}}' . | sort -u > /out/modules.txt && \
     while read -r module version directory; do \

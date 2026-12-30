@@ -94,6 +94,9 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/https_browser.json
         run: npx playwright test --config playwright.production.config.ts --reporter=list,json
+      - name: Build and retain the complete candidate stage graph
+        working-directory: .
+        run: python3 -B scripts/build_stages.py --out "$RUNNER_TEMP/shopmate-build-graph" --revision "$GITHUB_SHA" --scope acceptance --build --hosted
       - name: Build and start isolated Docker deployment
         working-directory: .
         env:
@@ -101,7 +104,7 @@ jobs:
           APP_PORT: "18087"
           APP_ORIGINS: http://127.0.0.1:18087
           VCS_REF: ${{ github.sha }}
-        run: docker compose -p shopmate-auth-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --build --wait
+        run: docker compose -p shopmate-auth-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --no-build --pull never --wait
       - name: Load the final runtime-only candidate before image and business checks
         working-directory: .
         env:
@@ -112,6 +115,7 @@ jobs:
         run: |
           docker image save -o "$RUNNER_TEMP/shopmate-original.tar" shopmate-ai-api:acceptance shopmate-ai-web:acceptance
           python3 scripts/container_candidate.py prepare --original "$RUNNER_TEMP/shopmate-original.tar" --runtime "$RUNNER_TEMP/shopmate-runtime.tar" --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
+          python3 -B scripts/build_stages.py --out "$RUNNER_TEMP/shopmate-build-graph" --revision "$GITHUB_SHA" --scope acceptance --hosted --bind-runtime "$RUNNER_TEMP/shopmate-candidate.json"
           docker compose -p shopmate-auth-ci -f compose.yaml -f deploy/compose/compose.acceptance.yaml up -d --no-build --pull never --force-recreate --wait
           python3 scripts/container_candidate.py stack --project shopmate-auth-ci --receipt "$RUNNER_TEMP/shopmate-candidate.json" --revision "$GITHUB_SHA"
       - name: Verify unmounted API candidate contents
@@ -128,7 +132,6 @@ jobs:
         id: production_edge
         working-directory: .
         run: |
-          docker build -f deploy/edge/Dockerfile --build-arg VCS_REF="${{ github.sha }}" -t shopmate-ai-edge:acceptance .
           CADDY_IMAGE=shopmate-ai-edge:acceptance node scripts/production/production-edge-check.mjs --output edge-config-evidence.json
           node scripts/production/test-production-edge.mjs --image shopmate-ai-edge:acceptance --web-image shopmate-ai-web:acceptance --output edge-smoke-result.json
           docker run --rm --network none -e CADDY_IP=10.254.86.2 --mount "type=bind,source=$GITHUB_WORKSPACE/frontend/nginx/nginx.production.conf.template,target=/etc/nginx/templates/default.conf.template,readonly" shopmate-ai-web:acceptance nginx -t
@@ -338,6 +341,16 @@ jobs:
           name: acceptance-counts
           path: acceptance-counts.json
           if-no-files-found: ignore
+          retention-days: 7
+      - name: Prepare the hosted reference from the reviewed metadata allowlist
+        working-directory: .
+        run: cp "$RUNNER_TEMP/shopmate-build-graph/runtime-binding.json" stage-lineage-reference.json
+      - name: Record the hosted stage lineage reference (not release approval)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-stage-lineage-reference
+          path: stage-lineage-reference.json
+          if-no-files-found: error
           retention-days: 7
       # Public repository CI verifies the complete candidate but does not distribute
       # images or upstream source archives before independent redistribution approval.

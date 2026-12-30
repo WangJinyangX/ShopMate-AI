@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import type { RetrievalRanking } from "../../../shared/domain/types";
 import type { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import { fork, type Serializable } from "node:child_process";
@@ -15,7 +16,9 @@ import { integerSetting } from "../config";
 import { tokenize } from "./ai-retrieval";
 import type { DocumentSection, KnowledgeChunk } from "./ai-document-worker";
 
+type RankedKnowledgeSource = KnowledgeSource & { ranking: RetrievalRanking };
 export interface KnowledgeSource {
+  ranking?: RetrievalRanking;
   id: string;
   title: string;
   text: string;
@@ -730,7 +733,10 @@ export async function retrieveKnowledge(
     selected: string[];
     rerankMs: number | null;
   }) => void,
-): Promise<{ sources: KnowledgeSource[]; degraded: string[] }> {
+): Promise<{
+  sources: RankedKnowledgeSource[];
+  degraded: string[];
+}> {
   syncFaqIndex(sql);
   const activeFaqs = faqs(sql),
     sourceMap = new Map<string, KnowledgeSource>();
@@ -885,12 +891,14 @@ export async function retrieveKnowledge(
       });
   }
   const candidates = fused.filter((id) => sourceMap.has(id));
-  let selected = candidates.slice(0, 6);
+  let reranked: string[] | undefined;
   let rerankMs: number | null = null;
-  if (candidates.length) {
+  if (candidates.length && process.env.RERANKER_ENABLED === "false") {
+    degraded.push("reranker_disabled_fusion_order");
+  } else if (candidates.length) {
     const started = Date.now();
     try {
-      selected = (
+      reranked = (
         await withProviderBudget(sql, () =>
           rerank(
             redactCustomerText(query).slice(0, 1000),
@@ -905,15 +913,32 @@ export async function retrieveKnowledge(
       if (signal?.aborted) throw new Error("KNOWLEDGE_CANCELLED");
       if ((error as { code?: string }).code === "AI_PROVIDER_BUDGET_EXHAUSTED")
         throw error;
-      degraded.push("reranker_unavailable_fusion_order");
+      degraded.push(
+        (error as { code?: string }).code === "RERANKER_INVALID_RESPONSE"
+          ? "reranker_invalid_fusion_order"
+          : "reranker_unavailable_fusion_order",
+      );
     } finally {
       rerankMs = Date.now() - started;
     }
   }
-  // A document can be disabled while embedding/reranking is running.
-  const sources = selected
-    .map((id) => sourceMap.get(id)!)
-    .filter((source) => sourcesStillValid(sql, [source]));
+  // Refill withdrawn/replaced hits only from this original fusion pool.
+  // A deliberately short provider result stays short; no new retrieval or model call.
+  const isLive = liveSourcePredicate(sql);
+  const sources: RankedKnowledgeSource[] = [];
+  const voted = new Set(reranked);
+  const limit = reranked?.length ?? 6;
+  for (const id of new Set([...(reranked ?? []), ...candidates])) {
+    if (sources.length >= limit) break;
+    const source = sourceMap.get(id)!;
+    if (isLive(source))
+      sources.push({
+        ...source,
+        ranking: voted.has(id) ? "reranker" : "fusion",
+      });
+  }
+  if (reranked && sources.some((source) => source.ranking === "fusion"))
+    degraded.push("rerank_live_fusion_backfill");
   observeRanking?.({
     lexical: uniqueLexical.slice(0, 6),
     fused: candidates.slice(0, 6),
@@ -927,15 +952,23 @@ export function sourcesStillValid(
   sql: DatabaseSync,
   sources: KnowledgeSource[],
 ): boolean {
-  const faqIds = new Set(faqs(sql).map(faqSourceId));
-  return sources.every((source) =>
-    source.documentId
-      ? !!sql
-          .prepare(
-            `SELECT 1 FROM ai_knowledge_chunks c JOIN ai_documents d
-    ON d.id=c.document_id AND d.published_version=c.version WHERE c.id=? AND c.document_id=? AND c.version=?`,
-          )
-          .get(source.id, source.documentId, source.version ?? null)
-      : faqIds.has(source.id),
-  );
+  if (sources.length === 0) return true;
+  return sources.every(liveSourcePredicate(sql));
+}
+
+function liveSourcePredicate(sql: DatabaseSync) {
+  let faqIds: Set<string> | undefined;
+  let doc: ReturnType<DatabaseSync["prepare"]> | undefined;
+  return (source: KnowledgeSource) => {
+    if (!source.documentId) {
+      faqIds ??= new Set(faqs(sql).map(faqSourceId));
+      return faqIds.has(source.id);
+    }
+    // Order actions and FAQ-only replies do not require document storage.
+    doc ??= sql.prepare(
+      `SELECT 1 FROM ai_knowledge_chunks c JOIN ai_documents d
+       ON d.id=c.document_id AND d.published_version=c.version WHERE c.id=? AND c.document_id=? AND c.version=?`,
+    );
+    return !!doc.get(source.id, source.documentId, source.version ?? null);
+  };
 }

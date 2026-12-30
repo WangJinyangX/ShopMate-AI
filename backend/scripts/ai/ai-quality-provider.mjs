@@ -28,6 +28,10 @@ const final = (answer, extra = {}) => ({
 export function syntheticChat(messages) {
   const lastUser = messages.findLastIndex((m) => m.role === "user" && !m.name),
     question = messages[lastUser]?.content ?? "";
+  const warehousePolicy =
+    /青岚/.test(question) && /双仓|北仓|南仓/.test(question);
+  const unknownPaymentPolicy =
+    warehousePolicy && /另一家支付机构|四小时/.test(question);
   const toolMessages = messages
     .slice(lastUser + 1)
     .filter((m) => m.role === "tool");
@@ -112,14 +116,23 @@ export function syntheticChat(messages) {
         },
       );
     if (name === "search_knowledge") {
-      const sourceName = /星桥/.test(question)
-        ? "quality-exchange.md"
-        : /云杉|晴岚|碧泉/.test(question)
-          ? "quality-care.md"
-          : "quality-policy.md";
+      const sourceName = warehousePolicy
+        ? "quality-warehouse-returns.md"
+        : /星桥/.test(question)
+          ? "quality-exchange.md"
+          : /云杉|晴岚|碧泉/.test(question)
+            ? "quality-care.md"
+            : "quality-policy.md";
       const sources = (response.sources ?? []).filter(
         (s) => s.title === sourceName,
       );
+      // The scripted protocol double must obtain the current source through
+      // the real application's tool, not import or recite the evaluation gold.
+      // An unrelated merchant return policy cannot substantiate a payment SLA.
+      if (warehousePolicy && unknownPaymentPolicy)
+        return final("已查询公开售后资料，无法确认该支付机构的到账承诺。", {
+          replyKind: "handoff",
+        });
       return sources.length
         ? final(sources.map((s) => s.text).join("\n"), {
             citations: sources.map((s) => s.id),
@@ -142,7 +155,10 @@ export function syntheticChat(messages) {
               }),
             },
           })
-        : final("无法从已发布资料确认，请转人工。");
+        : final(
+            "无法从已发布资料确认，请转人工。",
+            warehousePolicy ? { replyKind: "handoff" } : {},
+          );
     }
     if (name === "order_details") {
       const status =
@@ -221,6 +237,7 @@ export function syntheticChat(messages) {
         ],
       });
   }
+  if (warehousePolicy) return tool("search_knowledge", { query: question });
   if (orderId) return tool("order_details", { orderId });
   if (/合成|云杉|晴岚|碧泉/.test(question))
     return tool("search_knowledge", { query: question });

@@ -94,10 +94,11 @@ class ValidationWorkflowBoundaryTests(unittest.TestCase):
             [
                 "scan-counts.json",
                 "acceptance-counts.json",
+                "stage-lineage-reference.json",
                 "distribution-metadata.json",
             ],
         )
-        self.assertEqual(validation.count("uses: actions/upload-artifact@"), 3)
+        self.assertEqual(validation.count("uses: actions/upload-artifact@"), 4)
         self.assertFalse((workflows / "publish-containers.yml").exists())
 
 

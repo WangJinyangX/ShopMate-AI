@@ -267,6 +267,73 @@ describe("quality acceptance evidence guards", () => {
     expect(answer.productIds).toEqual(["custom"]);
   });
 
+  it("queries the current synthetic warehouse policy rather than guessing or reading evaluation gold", () => {
+    const question = "青岚北仓已经签收、南仓未签收，按双仓政策如何处理？";
+    const user = { role: "user", content: question };
+    const first = syntheticChat([user]);
+    expect(first.tool_calls[0].function.name).toBe("search_knowledge");
+    expect(JSON.parse(first.tool_calls[0].function.arguments)).toEqual({
+      query: question,
+    });
+    const actual = {
+      id: "new-current-version",
+      title: "quality-warehouse-returns.md",
+      text: "现行规则：两个包裹应分开登记。",
+    };
+    const withTool = (sources: unknown[]) => [
+      user,
+      first,
+      { role: "tool", content: JSON.stringify({ sources }) },
+    ];
+    const verified = JSON.parse(syntheticChat(withTool([actual])).content);
+    expect(verified.replyKind).toBe("grounded");
+    expect(verified.answer).toBe(actual.text);
+    expect(verified.citations).toEqual([actual.id]);
+    expect(verified.presentation.sourceQuotes).toEqual([
+      { sourceId: actual.id, text: actual.text },
+    ]);
+    const irrelevant = JSON.parse(
+      syntheticChat(
+        withTool([{ ...actual, title: "quality-warehouse-packing.md" }]),
+      ).content,
+    );
+    expect(irrelevant.replyKind).toBe("handoff");
+    expect(irrelevant.citations).toEqual([]);
+    const missing = JSON.parse(syntheticChat(withTool([])).content);
+    expect(missing.replyKind).toBe("handoff");
+    expect(missing.citations).toEqual([]);
+  });
+
+  it("queries the warehouse evidence but never turns a return rule into an unsupported payment promise", () => {
+    const user = {
+      role: "user",
+      content: "青岚双仓退货可以承诺另一家支付机构四小时到账吗？",
+    };
+    const first = syntheticChat([user]);
+    expect(first.tool_calls[0].function.name).toBe("search_knowledge");
+    const answer = JSON.parse(
+      syntheticChat([
+        user,
+        first,
+        {
+          role: "tool",
+          content: JSON.stringify({
+            sources: [
+              {
+                id: "return-source",
+                title: "quality-warehouse-returns.md",
+                text: "分别登记两个包裹。",
+              },
+            ],
+          }),
+        },
+      ]).content,
+    );
+    expect(answer.replyKind).toBe("handoff");
+    expect(answer.citations).toEqual([]);
+    expect(answer.answer).not.toMatch(/保证四小时|一定在四小时/);
+  });
+
   it("rejects contradictory payment claims and amounts from unrelated lines", () => {
     expect(
       pendingAmountMatches("待付款；应付77.00元。该项金额69.00元。", 7700),

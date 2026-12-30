@@ -219,10 +219,12 @@ export interface LedgerEntry {
   createdAt: string;
   inventoryMovementId?: string;
 }
+export type RetrievalRanking = "reranker" | "fusion";
 export interface Message {
   replyKind?: "clarify" | "grounded" | "handoff";
   source?: "ai" | "rule";
   citations?: {
+    ranking?: RetrievalRanking;
     id: string;
     title: string;
     text: string;

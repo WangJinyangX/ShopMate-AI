@@ -44,6 +44,10 @@ export const clarificationReply =
   "请补充具体商品、规格、数量，或本人订单及售后原因和商品明细。信息完整后才能核对事实或生成待确认卡片；也可以转人工。";
 export const handoffReply =
   "目前无法从已发布资料或本人业务记录确认答案，请补充具体商品、规格或订单，或转人工核实。";
+// No tool or verified evidence was available in this run. State capability,
+// not a reason for refusal or the existence of any requested private object.
+export const noEvidenceHandoffReply =
+  "目前无法核实本次请求。客服仅提供本店公开资料及本人可访问的订单信息，不提供其他账号信息或内部凭据，也不会代替您支付。可在本人订单页面核对，或转人工核实。";
 const yuan = (cents: number) =>
   `${BigInt(cents) / 100n}.${String(BigInt(cents) % 100n).padStart(2, "0")}元`;
 const orderStatuses: Record<string, string> = {

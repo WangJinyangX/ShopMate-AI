@@ -40,7 +40,11 @@ import { cancelSupportWork, ensureSupportSchema } from "./ai-schema";
 import { audit, enqueue } from "../runtime";
 import { releaseSnapshot, type DatabaseReadScope } from "../storage";
 import { reserveConsultation, withProviderBudget } from "./ai-budget";
-import { renderGroundedAnswer, answerPresentationSchema } from "./ai-answer";
+import {
+  renderGroundedAnswer,
+  answerPresentationSchema,
+  noEvidenceHandoffReply,
+} from "./ai-answer";
 
 type Run = {
   id: string;
@@ -1261,6 +1265,20 @@ async function processBudgetedSupportRun(
         !sources.length &&
         !owned &&
         !pending.length;
+      // This is only a capability statement for the existing handoff outcome.
+      // It uses the persisted tool count and verified evidence, never guesses why
+      // a user was refused or performs an ownership lookup for their wording.
+      const noEvidenceHandoff =
+        replyKind === "handoff" &&
+        !noBudgetMatch &&
+        !evidence.sources.length &&
+        !evidence.products.size &&
+        !evidence.orders.size &&
+        !pending.length &&
+        Number(
+          sql.prepare("SELECT tools FROM support_runs WHERE id=?").get(run.id)
+            ?.tools,
+        ) === 0;
       const recommendations =
         presentation?.productView === "recommend"
           ? products.map((product) => {
@@ -1284,28 +1302,31 @@ async function processBudgetedSupportRun(
         replyKind,
         text: noBudgetMatch
           ? "按当前预算和条件暂时没有找到有货商品。要放宽预算，还是调整选购条件？"
-          : renderGroundedAnswer({
-              kind: replyKind,
-              question,
-              presentation,
-              sources: factual ? sources : [],
-              products,
-              order: owned
-                ? { ...publicOrder(owned), tracking: owned.tracking }
-                : undefined,
-              afterSales: owned
-                ? publicAfterSales(sql, run.user_id, owned.id)
-                : [],
-              proposals: pending.map((proposal) => proposal.summary),
-            }),
+          : noEvidenceHandoff
+            ? noEvidenceHandoffReply
+            : renderGroundedAnswer({
+                kind: replyKind,
+                question,
+                presentation,
+                sources: factual ? sources : [],
+                products,
+                order: owned
+                  ? { ...publicOrder(owned), tracking: owned.tracking }
+                  : undefined,
+                afterSales: owned
+                  ? publicAfterSales(sql, run.user_id, owned.id)
+                  : [],
+                proposals: pending.map((proposal) => proposal.summary),
+              }),
         createdAt: now(),
         citations: (factual ? sources : []).map(
-          ({ id, title, text, page, paragraph }) => ({
+          ({ id, title, text, page, paragraph, ranking }) => ({
             id,
             title,
             text,
             page,
             paragraph,
+            ...(ranking ? { ranking } : {}),
           }),
         ),
         ...(replyKind === "grounded" && products.length

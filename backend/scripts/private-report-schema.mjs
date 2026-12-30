@@ -220,7 +220,7 @@ const budget = fields(
 );
 const source = fields(
   { id: identifier, title: short, text: string },
-  { page: count, paragraph: count },
+  { page: count, paragraph: count, ranking: literal("reranker", "fusion") },
 );
 const recommendation = fields({
   productId: identifier,
@@ -339,7 +339,7 @@ const quality = fields(
   {
     startedAt: time,
     mode: literal("live", "matrix"),
-    suite: literal("contract", "holdout"),
+    suite: literal("contract", "holdout", "aftersales"),
     providerKind: literal("real", "synthetic"),
     schemaVersion: literal(2),
     imageId: identifier,
@@ -397,7 +397,7 @@ const humanReview = fields({
   status: literal("pending_human_review"),
   sourceReport: string,
   providerKind: literal("real", "synthetic"),
-  suite: literal("contract", "holdout"),
+  suite: literal("contract", "holdout", "aftersales"),
   rubric,
   cases: array(
     fields(

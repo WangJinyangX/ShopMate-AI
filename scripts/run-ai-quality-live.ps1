@@ -9,7 +9,9 @@ param(
   [ValidatePattern('^[a-z0-9][a-z0-9._-]{0,60}$')]
   [string]$ImageTag,
   [string]$EvidenceDirectory = '.delivery/ai-evaluation',
-  [ValidatePattern('^H\d{2}(,H\d{2})*$')]
+  [ValidateSet('holdout','aftersales')]
+  [string]$Suite = 'holdout',
+  [ValidatePattern('^[HW]\d{2}(,[HW]\d{2})*$')]
   [string]$CaseIds
 )
 
@@ -41,7 +43,7 @@ try {
   $env:AI_ACCEPTANCE_CONTAINER = "$composeProject-api-1"
   $env:AI_ACCEPTANCE_PROXY_URL = 'http://127.0.0.1:18102'
   $env:AI_QUALITY_MODE = 'live'
-  $env:AI_QUALITY_SUITE = 'holdout'
+  $env:AI_QUALITY_SUITE = $Suite
   $env:AI_QUALITY_CASE_IDS = $CaseIds
   $env:AI_ACCEPTANCE_REPORT = $report
   $compose = @(

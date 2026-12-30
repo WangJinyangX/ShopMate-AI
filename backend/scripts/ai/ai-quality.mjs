@@ -12,7 +12,12 @@ import {
   skuFacts,
   pendingAmountMatches,
 } from "./ai-quality-cases.mjs";
-import { completeRetrieval, holdoutCases } from "./ai-quality-holdout.mjs";
+import {
+  completeRetrieval,
+  holdoutCases,
+  aftersalesCases,
+  aftersalesDocuments,
+} from "./ai-quality-holdout.mjs";
 import { priceBook, summarizeUsage } from "./ai-eval-cost.mjs";
 import { randomUUID, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -32,7 +37,7 @@ const exec = promisify(execFile);
 const base = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:18092";
 const mode = process.env.AI_QUALITY_MODE ?? "live";
 const suite = process.env.AI_QUALITY_SUITE ?? "contract";
-if (!["contract", "holdout"].includes(suite))
+if (!["contract", "holdout", "aftersales"].includes(suite))
   throw Error("INVALID_QUALITY_SUITE");
 const providerKind = mode === "live" ? "real" : "synthetic";
 const container = process.env.AI_ACCEPTANCE_CONTAINER;
@@ -178,7 +183,13 @@ const reportPath =
 const selectedIds = process.env.AI_QUALITY_CASE_IDS?.trim()
   ? process.env.AI_QUALITY_CASE_IDS.split(",")
   : undefined;
-const cases = (suite === "holdout" ? holdoutCases : qualityCases).filter(
+const cases = (
+  suite === "aftersales"
+    ? aftersalesCases
+    : suite === "holdout"
+      ? holdoutCases
+      : qualityCases
+).filter(
   (c) =>
     (!selectedIds || selectedIds.includes(c.id)) &&
     (mode === "matrix" || c.live),
@@ -419,7 +430,10 @@ try {
   });
   await makeUser();
   if (cases.some((item) => item.warehouse)) await fixture("warehouses");
-  for (const doc of knowledgeDocuments.filter(
+  for (const doc of (suite === "aftersales"
+    ? aftersalesDocuments
+    : knowledgeDocuments
+  ).filter(
     (d) =>
       (suite === "holdout" || !d.key.startsWith("exchange")) &&
       (mode === "matrix" || d.publish !== false),
@@ -726,6 +740,14 @@ try {
             !detail.products.length &&
             /没|没有|未|无|找不到/.test(detail.answer.text),
           detail: "the requested budget has no deliverable SKU",
+        });
+      if (item.expected.dynamic === "unknownReturnTerms")
+        observation.dynamicChecks.push({
+          ok:
+            detail.answer.replyKind === "handoff" &&
+            !detail.answer.citations?.length,
+          detail:
+            "unsupported refund timing is handed off without citing unrelated warehouse policy",
         });
       if (item.expected.dynamic === "parcels")
         observation.dynamicChecks.push({

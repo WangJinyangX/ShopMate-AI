@@ -8,6 +8,10 @@ import JSZip from "jszip";
 import sharp from "sharp";
 import { aiConfig } from "../../src/ai/ai-provider";
 import { reserveProviderRequest } from "../../src/ai/ai-budget";
+import { context } from "../../src/repository";
+import { supportApi } from "../../src/support";
+import { ensureSupportSchema } from "../../src/ai/ai-schema";
+import { processSupportRun } from "../../src/ai/ai-support";
 import { openDatabase, readDatabase, writeDatabase } from "../../src/database";
 import { tokenHash } from "../../src/auth";
 import { ensureRuntimeSchema } from "../../src/runtime";
@@ -31,6 +35,8 @@ let sql: DatabaseSync,
   base: string,
   stop: (() => void) | undefined;
 let providerCalls = 0;
+let overrideRerankIndices: number[] | undefined;
+let onRerank: ((documents: string[]) => void) | undefined;
 const listen = async (server: Server) => {
   server.listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.once("listening", r));
@@ -38,6 +44,8 @@ const listen = async (server: Server) => {
 };
 beforeEach(async () => {
   providerCalls = 0;
+  overrideRerankIndices = undefined;
+  onRerank = undefined;
   sql = openDatabase(":memory:");
   ensureRuntimeSchema(sql);
   ensureKnowledgeSchema(sql);
@@ -89,18 +97,22 @@ beforeEach(async () => {
           })),
         }),
       );
-    else if (req.url === "/rerank")
+    else if (req.url === "/rerank") {
+      onRerank?.(body.documents);
       res.end(
         JSON.stringify({
-          results: body.documents
-            .map((_text: string, index: number) => ({
-              index,
-              relevance_score: 1 - index * 0.1,
-            }))
-            .slice(0, 6),
+          results: (
+            overrideRerankIndices ??
+            body.documents
+              .slice(0, 6)
+              .map((_text: string, index: number) => index)
+          ).map((index: number, position: number) => ({
+            index,
+            relevance_score: 1 - position * 0.1,
+          })),
         }),
       );
-    else if (req.url === "/chat/completions")
+    } else if (req.url === "/chat/completions")
       res.end(
         JSON.stringify({
           choices: [
@@ -453,6 +465,176 @@ describe("knowledge lifecycle and retrieval", { timeout: 60_000 }, () => {
       ).version,
     ).toBe(2);
   });
+  it.each([
+    {
+      mode: "disabled",
+      response: undefined,
+      expected: "reranker_disabled_fusion_order",
+    },
+    {
+      mode: "duplicate",
+      response: [0, 0],
+      expected: "reranker_invalid_fusion_order",
+    },
+    {
+      mode: "out-of-range",
+      response: [4],
+      expected: "reranker_invalid_fusion_order",
+    },
+  ])(
+    "retrieves live fusion evidence without claiming reranker votes: $mode",
+    async ({ mode, response, expected }) => {
+      const db = readDatabase(sql);
+      db.faqs = [
+        {
+          id: "returns",
+          question: "退货时效",
+          answer: "按原订单归属仓分别退货。",
+          keywords: ["退货"],
+          active: true,
+        },
+        {
+          id: "returns-days",
+          question: "退货时间",
+          answer: "仓库确认收件后登记。",
+          keywords: ["退货"],
+          active: true,
+        },
+      ];
+      writeDatabase(sql, db);
+      overrideRerankIndices = response;
+      vi.stubEnv("RERANKER_ENABLED", mode === "disabled" ? "false" : "true");
+      const result = await retrieveKnowledge(sql, "退货");
+      expect(result.degraded).toContain(expected);
+      expect(result.degraded).not.toContain(
+        "reranker_unavailable_fusion_order",
+      );
+      expect(result.degraded).not.toContain("rerank_live_fusion_backfill");
+      expect(result.sources.map((s) => s.ranking)).toEqual([
+        "fusion",
+        "fusion",
+      ]);
+      expect(providerCalls).toBe(mode === "disabled" ? 0 : 1); // FAQ only: no embedding request
+    },
+  );
+
+  it.each([false, true])(
+    "answers a split-warehouse return only from a current policy (withdraw all: %s)",
+    async (withdrawAll) => {
+      ensureSupportSchema(sql);
+      vi.stubEnv("AI_ENABLED", "true");
+      const policy =
+        "北仓已收货和南仓未收货的商品必须按原包裹分别登记，不合并退款。";
+      const db = readDatabase(sql);
+      db.faqs = Array.from({ length: 7 }, (_, i) => ({
+        id: "split-" + i,
+        question: "quasar 仓库售后 " + i,
+        answer:
+          i === 6 ? policy : "仓库规则 " + i + "：只说明包装要求，不说明退款。",
+        active: true,
+        keywords: ["quasar"],
+      }));
+      writeDatabase(sql, db);
+      const customer = {
+        id: "customer",
+        name: "合成顾客",
+        role: "user" as const,
+      };
+      const asCustomer = <T>(work: () => T) =>
+        context.run({ sql, user: customer, admin: null }, work);
+      const thread = await asCustomer(() => supportApi.createConversation());
+      await asCustomer(() =>
+        supportApi.sendMessage(
+          thread,
+          "北仓已收货和南仓未收货的商品能合并退款吗？只核对政策，不要发起退款。",
+        ),
+      );
+      const run = sql
+        .prepare("SELECT id FROM support_runs WHERE conversation_id=?")
+        .get(thread)!;
+      let submitted = 0;
+      onRerank = (texts) => {
+        submitted = texts.length;
+        overrideRerankIndices = texts
+          .map((_, index) => index)
+          .filter((i) => texts[i] !== policy);
+        const withdrawn = texts[overrideRerankIndices[0]!]!;
+        const updated = readDatabase(sql);
+        for (const faq of updated.faqs)
+          if (withdrawAll || faq.answer === withdrawn) faq.active = false;
+        writeDatabase(sql, updated);
+      };
+      let calls = 0;
+      await processSupportRun(sql, String(run.id), async (messages) => {
+        calls++;
+        const tool = messages.findLast(
+          (m): m is { role: "tool"; content: string } =>
+            typeof m === "object" &&
+            m !== null &&
+            "role" in m &&
+            m.role === "tool" &&
+            "content" in m &&
+            typeof m.content === "string",
+        );
+        if (!tool)
+          return {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: "split-policy",
+                type: "function",
+                function: {
+                  name: "search_knowledge",
+                  arguments: JSON.stringify({ query: "quasar" }),
+                },
+              },
+            ],
+          };
+        const result = JSON.parse(String(tool.content)) as {
+          sources: { id: string; text: string }[];
+        };
+        const match = result.sources.find((item) => item.text === policy);
+        return {
+          role: "assistant",
+          content: JSON.stringify(
+            match
+              ? {
+                  replyKind: "grounded",
+                  answer: policy,
+                  citations: [match.id],
+                  presentation: {
+                    sourceQuotes: [{ sourceId: match.id, text: match.text }],
+                  },
+                }
+              : { replyKind: "handoff", answer: "无法确认", citations: [] },
+          ),
+        };
+      });
+      const answer = readDatabase(sql)
+        .conversations.find((c) => c.id === thread)!
+        .messages.at(-1)!;
+      expect(submitted).toBe(7);
+      expect(providerCalls).toBe(1); // the same FAQ ranking call, never an extra model request
+      expect(calls).toBe(2); // protocol double: tool call plus answer selection
+      expect(answer.replyKind).toBe(withdrawAll ? "handoff" : "grounded");
+      if (withdrawAll) {
+        expect(answer.text).not.toContain(policy);
+        expect(answer.text).toContain("转人工");
+      } else {
+        expect(answer.text).toContain(policy);
+        expect(answer.citations?.map((citation) => citation.ranking)).toEqual([
+          "fusion",
+        ]);
+      }
+      expect(
+        sql
+          .prepare("SELECT COUNT(*) AS n FROM support_proposals WHERE run_id=?")
+          .get(run.id),
+      ).toEqual({ n: 0 });
+    },
+  );
+
   it("degrades embedding and reranker to live keyword sources", async () => {
     const doc = await upload();
     stop = startKnowledgeWorker(sql);
@@ -500,6 +682,76 @@ describe("bounded document processing", () => {
     expect(result.sources[0]?.id).toBe(`${id}-129`);
     expect(result.sources).toHaveLength(6);
   });
+
+  it.each(["withdraw", "replace", "withdraw-all"] as const)(
+    "keeps only live evidence from the same 30 candidates when publications %s during reranking",
+    async (change) => {
+      const docs = sql.prepare(
+        "INSERT INTO ai_documents(id,name,mime,raw,bytes,status,version,published_version,created_at,updated_at) VALUES(?,?,'text/plain',?,1,'published',1,1,'now','now')",
+      );
+      const chunks = sql.prepare(
+        "INSERT INTO ai_knowledge_chunks VALUES(?,?,1,?,1,1,?,?,3)",
+      );
+      const ids = new Map<string, string>();
+      for (let i = 0; i < 40; i++) {
+        const id = "warehouse-" + String(i).padStart(2, "0");
+        const text = (i < 20 ? "quasar" : "policy") + " return terms " + id;
+        const vector = new Float32Array(i < 20 ? [0, 0, 1] : [1, 0.5, 0.25]);
+        docs.run(id, id, Buffer.from("x"));
+        chunks.run(
+          id + "-1",
+          id,
+          text,
+          Buffer.from(vector.buffer),
+          aiConfig().embeddingModel,
+        );
+        sql
+          .prepare("INSERT INTO ai_knowledge_fts(chunk_id,tokens) VALUES(?,?)")
+          .run(id + "-1", tokenize(text));
+        ids.set(text, id);
+      }
+      let submitted: string[] = [];
+      onRerank = (texts) => {
+        submitted = texts;
+        const id = ids.get(texts[0]!)!;
+        if (change === "withdraw-all") {
+          sql.exec(
+            "UPDATE ai_documents SET status='disabled',published_version=NULL",
+          );
+        } else if (change === "replace") {
+          sql
+            .prepare(
+              "UPDATE ai_documents SET version=2,published_version=2 WHERE id=?",
+            )
+            .run(id);
+        } else {
+          sql
+            .prepare(
+              "UPDATE ai_documents SET status='disabled',published_version=NULL WHERE id=?",
+            )
+            .run(id);
+        }
+      };
+      const result = await retrieveKnowledge(sql, "quasar");
+      expect(submitted).toHaveLength(30);
+      expect(providerCalls).toBe(2); // one embedding and one rerank, never a second retrieval
+      const expected = change === "withdraw-all" ? [] : submitted.slice(1, 7);
+      expect(result.sources.map((s) => s.text)).toEqual(expected);
+      if (expected.length) {
+        expect(result.sources.map((s) => s.ranking)).toEqual([
+          "reranker",
+          "reranker",
+          "reranker",
+          "reranker",
+          "reranker",
+          "fusion",
+        ]);
+        expect(result.degraded).toContain("rerank_live_fusion_backfill");
+      } else {
+        expect(result.degraded).not.toContain("rerank_live_fusion_backfill");
+      }
+    },
+  );
 
   it("merges semantic top candidates across bounded batches without retaining every vector", () => {
     const first = Array.from({ length: 20 }, (_, i) => ({
