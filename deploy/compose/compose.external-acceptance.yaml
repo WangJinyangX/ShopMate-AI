@@ -1,7 +1,10 @@
 name: shopmate-external-acceptance
 services:
   mailpit:
-    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    image: ${MAILPIT_ACCEPTANCE_IMAGE:-shopmate-ai-mailpit-acceptance:1.35.1-busybox-r13}
+    build:
+      context: .
+      dockerfile: mailpit.Dockerfile
     ports:
       - "127.0.0.1:18125:1025"
       - "127.0.0.1:18126:8025"

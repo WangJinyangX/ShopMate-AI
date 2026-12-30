@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -260,6 +261,68 @@ class ExactGoInputs(unittest.TestCase):
             g.CACHE + "/" + g.escaped(self.mod) + "@" + self.version + "\n",
             encoding="utf-8",
         )
+
+    def physical_env_fixture(self, values):
+        config = json.dumps(
+            {
+                "os": "linux",
+                "architecture": "amd64",
+                "rootfs": {
+                    "type": "layers",
+                    "diff_ids": self.stage["orderedDiffIDs"],
+                },
+                "config": {"Env": values},
+            }
+        ).encode()
+        digest_value = g.sha(config)
+        name = "blobs/sha256/" + digest_value
+        manifest = json.dumps([{"Config": name}]).encode()
+        saved = self.root / "goenv-image.tar"
+        with tarfile.open(saved, "w") as archive:
+            for path, data in (("manifest.json", manifest), (name, config)):
+                member = tarfile.TarInfo(path)
+                member.size = len(data)
+                archive.addfile(member, io.BytesIO(data))
+        self.stage.update(
+            {
+                "archive": str(saved.resolve()),
+                "archiveSha256": g.sha(saved.read_bytes()),
+                "configDigest": "sha256:" + digest_value,
+                "platformId": "sha256:" + digest_value,
+            }
+        )
+        self.compiler["stage"] = g.image_identity(self.stage)
+
+    def test_empty_goenv_requires_exact_physical_off(self):
+        self.env["GOENV"] = ""
+        self.physical_env_fixture(["GOENV=off"])
+        self.write()
+        self.assertEqual(
+            g.validate(self.root, self.linked, self.base, self.stage)["toolchain"][
+                "GOENV"
+            ],
+            "",
+        )
+        for values in ([], ["GOENV=on"], ["GOENV=off", "GOENV=off"]):
+            self.physical_env_fixture(values)
+            self.write()
+            with self.assertRaisesRegex(g.GoEvidenceError, "Unexpected Go toolchain"):
+                g.validate(self.root, self.linked, self.base, self.stage)
+
+    def test_empty_goenv_rejects_mismatched_archive_or_config_or_abi(self):
+        self.env["GOENV"] = ""
+        self.physical_env_fixture(["GOENV=off"])
+        self.write()
+        clone = copy.deepcopy(self.stage)
+        clone["archiveSha256"] = digest("a")
+        self.assertFalse(g.physical_goenv_off(clone))
+        clone = copy.deepcopy(self.stage)
+        clone["configDigest"] = "sha256:" + digest("a")
+        self.assertFalse(g.physical_goenv_off(clone))
+        self.env["CGO_ENABLED"] = "1"
+        self.write()
+        with self.assertRaisesRegex(g.GoEvidenceError, "Unexpected Go toolchain"):
+            g.validate(self.root, self.linked, self.base, self.stage)
 
     def test_physical_cache_stream_records_all_material_and_rejects_unknown(self):
         source = io.BytesIO()

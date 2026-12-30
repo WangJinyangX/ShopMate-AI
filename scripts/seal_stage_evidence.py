@@ -10,6 +10,7 @@ import subprocess
 
 import scan_stages
 import stage_inputs
+import protocol_helpers
 
 
 def sha(path):
@@ -122,6 +123,7 @@ def collect(root, revision):
     rows = load(scans + "index.json")
     observed = {}
     helpers = {}
+    maintained = None
     for row in rows:
         image = row["image"]
         if row["status"] != "measured" or not re.fullmatch(
@@ -181,6 +183,11 @@ def collect(root, revision):
         ):
             raise ValueError("Active or wrongly stated finding")
         for label in row["consumers"]:
+            if label == protocol_helpers.DERIVED:
+                if maintained is not None:
+                    raise ValueError("Duplicate maintained protocol helper")
+                maintained = image
+                continue
             if label.startswith("protocol-test-sidecar:"):
                 ref = label.split(":", 1)[1]
                 if (
@@ -189,28 +196,40 @@ def collect(root, revision):
                     or image["descriptorRoot"] != ref.rsplit("@", 1)[-1]
                 ):
                     raise ValueError("Protocol helper identity mismatch")
-                helpers[ref] = image["configDigest"]
+                helpers[ref] = image
                 continue
             if label in observed:
                 raise ValueError("Duplicate stage scan subject")
             observed[label] = image["configDigest"]
-    # Independently ensure both configured external services have their own immutable stage proof.
+    # Upstream Mailpit and S3Mock still require their own immutable proof;
+    # the maintained Mailpit has a separate actual build and scan identity.
     compose = subprocess.check_output(
-        ["git", "show", revision + ":deploy/compose/compose.external-acceptance.yaml"]
+        ["git", "show", revision + ":" + protocol_helpers.COMPOSE]
     ).decode("utf8")
-    expected_helpers = set(
-        re.findall(
-            r"(?m)^\s*image:\s*[\x27\x22]?([^\s\x22\x27]+@sha256:[0-9a-f]{64})", compose
-        )
+    recipe = subprocess.check_output(
+        ["git", "show", revision + ":" + protocol_helpers.RECIPE]
     )
-    if (
-        observed != matrix
-        or len(expected_helpers) != 2
-        or set(helpers) != expected_helpers
-    ):
+    mailpit, s3mock = protocol_helpers.subjects(compose, recipe.decode("utf8"))
+    if observed != matrix or set(helpers) != {mailpit, s3mock} or maintained is None:
         raise ValueError(
             "Incomplete original stage, base, scanner or protocol-helper set"
         )
+    protocol_helpers.validate(
+        revision,
+        graph["scope"],
+        recipe,
+        helpers[mailpit],
+        maintained,
+        load("protocol-mailpit-build.json"),
+        load("protocol-mailpit-build-metadata.json"),
+    )
+    protocol_helpers.validate_execution(
+        revision,
+        graph["scope"],
+        maintained,
+        load("protocol-mailpit-runtime.json"),
+        note("protocol-mailpit-runtime-test-evidence.json"),
+    )
     for directory in sorted((root / "objects").iterdir()):
         for name in ("identity.json", "base-root.json", "base-selected.json"):
             if (directory / name).is_file():

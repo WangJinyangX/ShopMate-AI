@@ -4,13 +4,15 @@ No host cache, secrets or user data: the caller streams the immutable candidate
 stage created by the same Bake. All original reports remain local until review.
 """
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from tempfile import SpooledTemporaryFile
 import base64
 import hashlib
 import json
+import os
 import re
 import stat
+import tarfile
 import zipfile
 
 RAW_FILES = frozenset(
@@ -572,6 +574,71 @@ def capture(cid, stream, destination, base, stage, base_cid):
         )
 
 
+def physical_goenv_off(stage):
+    """An empty official Go 1.27.5 EnvFile is admissible only with the exact stage ENV=off."""
+    # golang/go f5502b774a978526436e7e00b1ddcdd37467d183:
+    # cfg/cfg.go EnvFile (blob 78cbbb949e7c275a4ac4956722b9cd42d48a1383)
+    # and envcmd/env.go MkEnv (blob 3d72c368b088a210461a85bb76f2e0dedb6cee8c).
+    try:
+        from stage_image_identity import regular, digest
+
+        archive = Path(stage["archive"])
+        if not archive.is_absolute() or archive.resolve(strict=True) != archive:
+            return False
+        for item in [*reversed(archive.parents), archive]:
+            st = item.lstat()
+            if stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & 0x400:
+                return False
+        before = archive.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            return False
+
+        def identity(s):
+            return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns
+
+        with archive.open("rb") as stream:
+            if identity(os.fstat(stream.fileno())) != identity(before):
+                return False
+            if hashlib.file_digest(stream, "sha256").hexdigest() != stage["archiveSha256"]:
+                return False
+            stream.seek(0)
+            with tarfile.open(fileobj=stream, mode="r:") as saved:
+                names = [m.name for m in saved.getmembers() if m.isfile()]
+                if names.count("manifest.json") != 1:
+                    return False
+                rows = json.load(regular(saved, "manifest.json", 1024 * 1024))
+                if len(rows) != 1:
+                    return False
+                config_path = rows[0]["Config"]
+                if (
+                    not re.fullmatch(r"sha256:[0-9a-f]{64}", stage["configDigest"])
+                    or config_path != "blobs/sha256/" + stage["configDigest"][7:]
+                    or names.count(config_path) != 1
+                ):
+                    return False
+                raw = regular(saved, config_path, 16 * 1024 * 1024).read()
+                if digest(raw) != stage["configDigest"]:
+                    return False
+                config = json.loads(raw)
+            if not (
+                identity(os.fstat(stream.fileno())) == identity(archive.lstat())
+                == identity(before)
+            ):
+                return False
+        env = config["config"]["Env"]
+        return (
+            config["os"] == "linux"
+            and config["architecture"] == "amd64"
+            and config["rootfs"]["type"] == "layers"
+            and config["rootfs"]["diff_ids"] == stage["orderedDiffIDs"]
+            and isinstance(env, list)
+            and all(isinstance(value, str) for value in env)
+            and [value for value in env if value.startswith("GOENV=")] == ["GOENV=off"]
+        )
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError):
+        return False
+
+
 def validate(directory, linked, base, stage):
     raw = {name: (directory / name).read_bytes() for name in RAW_FILES}
     physical_raw = (directory / "physical-cache.json").read_bytes()
@@ -659,7 +726,11 @@ def validate(directory, linked, base, stage):
         and env.get("GOMODCACHE") == CACHE
         and env.get("GOVERSION") == "go1.27.5"
         and env.get("GOCACHE") == BUILD_CACHE
-        and env.get("GOPROXY") == env.get("GOSUMDB") == env.get("GOENV") == "off"
+        and env.get("GOPROXY") == env.get("GOSUMDB") == "off"
+        and (
+            env.get("GOENV") == "off"
+            or env.get("GOENV") == "" and physical_goenv_off(stage)
+        )
         and all(not env.get(k) for k in ("GOPRIVATE", "GONOPROXY", "GONOSUMDB")),
         "Unexpected Go toolchain/ABI",
     )
