@@ -1,8 +1,6 @@
 """Pure reviewed scope gate checks; no Docker, network or actual credentials."""
 
 import copy
-import hashlib
-import tempfile
 import unittest
 from pathlib import Path
 from reviewed_stage_scope import (
