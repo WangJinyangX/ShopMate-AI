@@ -1,0 +1,1222 @@
+{
+  "goSupplementEvidenceSHA256": "d0a0ca7b00aa7fdf2422ba88a9df9815c1d2d62f9e256ee98aa8cba3a4456d02",
+  "goVendorEvidenceSHA256": "11396c1c008726a1949c65359d081909fa3b7c97f7e7b8fe2658cf6c41bddd2c",
+  "goVendorOccurrences": [
+    [
+      "golang.org/x/crypto",
+      "v0.52.1-0.20260526024921-9beb694f9766",
+      "GO-2026-5932",
+      "2026-11-02T22:15:06.677088Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/crypto",
+      "v0.52.1-0.20260526024921-9beb694f9766",
+      "GO-2026-6303",
+      "2026-12-19T01:12:49.349425Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/crypto",
+      "v0.52.1-0.20260526024921-9beb694f9766",
+      "GO-2026-6354",
+      "2026-09-03T10:10:55.147673Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/crypto",
+      "v0.52.1-0.20260526024921-9beb694f9766",
+      "GO-2026-6355",
+      "2026-11-23T21:12:30.007987Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/mod",
+      "v0.36.1-0.20261204171627-32bf2f0c693c",
+      "GO-2026-6179",
+      "2026-08-19T12:25:40.780492Z",
+      "official-current-go-counterpart-fixed-not-whole-vendor-module",
+      [
+        {
+          "manifestSha256": "24e177a9f6bd5a310e19d09fe1d5cee5f8fee24779f93e97d8db33bfbf72b228",
+          "root": "/usr/local/go/src/cmd/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/mod",
+      "v0.36.1-0.20261204171627-32bf2f0c693c",
+      "GO-2026-6180",
+      "2026-08-19T12:25:49.995487Z",
+      "official-current-go-counterpart-fixed-not-whole-vendor-module",
+      [
+        {
+          "manifestSha256": "24e177a9f6bd5a310e19d09fe1d5cee5f8fee24779f93e97d8db33bfbf72b228",
+          "root": "/usr/local/go/src/cmd/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-5026",
+      "2026-12-21T09:27:57.451873Z",
+      "official-current-go-counterpart-fixed-not-whole-vendor-module",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-5942",
+      "2026-08-17T12:25:32.471119Z",
+      "official-current-go-counterpart-fixed-not-whole-vendor-module",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-6603",
+      "2026-12-21T09:27:57.559131Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-6610",
+      "2026-12-09T03:42:34.931314Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-6611",
+      "2026-12-21T15:27:37.052416Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-6612",
+      "2026-11-23T21:12:28.295006Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-6617",
+      "2026-11-23T21:12:28.960393Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-6860",
+      "2026-12-21T18:41:01.000836Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-6866",
+      "2026-10-27T21:45:08.978077Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-7051",
+      "2026-12-21T06:40:54.146002Z",
+      "official-current-go-counterpart-fixed-not-whole-vendor-module",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/net",
+      "v0.55.1-0.20261201025511-4a8894ccf416",
+      "GO-2026-7052",
+      "2026-12-21T06:40:43.651981Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/text",
+      "v0.37.0",
+      "GHSA-jpjm-c3r5-q96r",
+      "2026-12-30T20:14:46.122690Z",
+      "same-underlying-norm-risk-alias-keep-original-row",
+      [
+        {
+          "manifestSha256": "24e177a9f6bd5a310e19d09fe1d5cee5f8fee24779f93e97d8db33bfbf72b228",
+          "root": "/usr/local/go/src/cmd/vendor"
+        },
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/text",
+      "v0.37.0",
+      "GO-2026-5970",
+      "2026-12-30T20:14:46.122690Z",
+      "current-official-go-no-newer-compatible-stable-unicode-norm",
+      [
+        {
+          "manifestSha256": "24e177a9f6bd5a310e19d09fe1d5cee5f8fee24779f93e97d8db33bfbf72b228",
+          "root": "/usr/local/go/src/cmd/vendor"
+        },
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ],
+    [
+      "golang.org/x/text",
+      "v0.37.0",
+      "GO-2026-6629",
+      "2026-12-21T18:40:51.491559Z",
+      "specific-affected-package-not-in-actual-official-vendor-tree",
+      [
+        {
+          "manifestSha256": "24e177a9f6bd5a310e19d09fe1d5cee5f8fee24779f93e97d8db33bfbf72b228",
+          "root": "/usr/local/go/src/cmd/vendor"
+        },
+        {
+          "manifestSha256": "94e8a66588033bd30b6547250898f776102314a08b2f6adbc05dc9caa0d0e65e",
+          "root": "/usr/local/go/src/vendor"
+        }
+      ]
+    ]
+  ],
+  "goVendorOfficialDetailsSHA256": "4fcc028a86467533b80d52849f5de30d93d0ac8e334f2df05fdab18f51a9e4e8",
+  "publicFixtureEvidenceSHA256": "69bc6b13d05ad13090ca09b9489a0095377ab071c59f7fa5f3777e8a24f7c797",
+  "publicFixtureHits": [
+    [
+      "5ce073f120d0d8f84bed2152f64e55a93b847a020f207663f512a23312e1ca79",
+      "azure-sas-token",
+      "HIGH",
+      5958,
+      5958
+    ],
+    [
+      "0743b78313fe1d4a09c58d6f72e5fd5711eaa019250ad3118e0517053bab7c76",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "69458da388d3474c9bcefe5df0adaafe2b736d8654874c0aac78deb810f2f3dd",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "ef7ff1e9176b43d836027c2425ca07349578d2131f67638b9ac83b1db0822be9",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "a42da7db2e33febb0fd7d64a61c676ccd1c156803e946c58acdba6a1ef0463a6",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "078de134f2983dd80c65df313d8db71c49dbfb1f5675a2dbbd86eded20fdba79",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "f771919e7c09c0b452996a90e7b61fa52a89be072d6f472e5c7be7649108ac12",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "ce90d67c766c218a8bf0efb7490e7f4d5d9222ad0a957ade1cde311904cbaf63",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "5fcbc1b7155f34bea53d024937d0d79ae4eb90f416610bdf93a0b264acc1744b",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "a7f61c0736f49a0a83a05b3e43696233bf49aace504aaf394605ed3b5e9c0431",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "35c112c8c15300b06b98ed02ac439aa6dd586cfb3567a7e982165d427687e460",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "bd257ecfe24e24c8b7dabc0b2d04342cfc8ba0494362d697ad127d72c671fb12",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "10ecb7e27dc8798132171b7528087721dcc3f6e7a5dbf5c676058c9ef4a1c954",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "ef5fa651867f27a40985c5c211d46bec66267b6efb04d621c519e0441c72489f",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "7fa8e4002dc401b3a32ad7c38e0d3da5b205e2691cab5ece970f9b2a59ee4028",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "8cee7c67240c19a55dd6f29b925f1f1104675d7ae03d5564cddae447bd780eee",
+      "private-key",
+      "HIGH",
+      2,
+      50
+    ],
+    [
+      "a98340360a7e6714950a5a959753748e93d182522ef0dbe3ac272dd4bb68a3a6",
+      "private-key",
+      "HIGH",
+      2,
+      50
+    ],
+    [
+      "7197f6d7cfdc2726a0d61b6be99a885411407fa18e0e5066ebbf8aa353faf153",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "4ccced234af2fa30ebdd2746a9de2a6c061bd2a2d581fcadcc726a22f2cf0614",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "a9f86ca00e9cb628ee185fc4636eb40b1a0d037938e38414b65e20e9b2ae6616",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "690d9a41230168632af9e73ddc6c4ffe3795304cb7870f597a0f261dc6333679",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "5f3a04cfa0c7bf71bdaded2a0ce890b6bc868d53beaa7e146a947ee78f44144d",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "52ddbd08f9fac46daa595023d076004f418b33b5ef5a78fdb3dae1a277e1a40f",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ],
+    [
+      "97a17809940f416ed0921b51f3cd2da208c71c27ba7de5539177626dc4849c77",
+      "private-key",
+      "HIGH",
+      2,
+      27
+    ],
+    [
+      "deafd452af6202cabd241793207479d6b89f6f98742cece5ded5f3b7eb5330e4",
+      "private-key",
+      "HIGH",
+      2,
+      27
+    ],
+    [
+      "6e476957c4bc3af984247905e9d46e54fbde1de2920746fe04fb483bf2f941bf",
+      "gcp-service-account",
+      "CRITICAL",
+      102,
+      102
+    ],
+    [
+      "b7633111405abf6b1bfe673cdac2b2da68ef3a1e951de21fe17059936918ac8a",
+      "private-key",
+      "HIGH",
+      2,
+      26
+    ]
+  ],
+  "publicFixtureMaterials": [
+    {
+      "identity": [
+        "5ce073f120d0d8f84bed2152f64e55a93b847a020f207663f512a23312e1ca79",
+        "azure-sas-token",
+        "HIGH",
+        5958,
+        5958
+      ],
+      "memberSHA256": "d5b2dddef70b61f4893e4b573861e5a6cf308d40cf8235d871fb77e73e49ffe6",
+      "module": "github.com/aws/aws-sdk-go",
+      "version": "v1.55.7",
+      "zipSHA256": "c1cd94e343142198dd51601ada20340cd81d6c24d4d7931772ec43dc43dffac1"
+    },
+    {
+      "identity": [
+        "0743b78313fe1d4a09c58d6f72e5fd5711eaa019250ad3118e0517053bab7c76",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "71e89afada3cd1964180b0dcb56e9fb147022d3eccebbeb83a87c95d15c63b52",
+      "module": "github.com/caddyserver/caddy/v2",
+      "version": "v2.11.9",
+      "zipSHA256": "fdac2c0901e3e4064bf1da1558f9860cd175eecdf7179b17611d820008268e9b"
+    },
+    {
+      "identity": [
+        "69458da388d3474c9bcefe5df0adaafe2b736d8654874c0aac78deb810f2f3dd",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "c58f662405f3e8545f227b9c9a382f9b8ed8c1317cba6bb9729dadcb64b32bc2",
+      "module": "github.com/caddyserver/caddy/v2",
+      "version": "v2.11.9",
+      "zipSHA256": "fdac2c0901e3e4064bf1da1558f9860cd175eecdf7179b17611d820008268e9b"
+    },
+    {
+      "identity": [
+        "ef7ff1e9176b43d836027c2425ca07349578d2131f67638b9ac83b1db0822be9",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "367be1bfa7167beb11b7431272710819a4726898c380848179a7ec23967a6f12",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "a42da7db2e33febb0fd7d64a61c676ccd1c156803e946c58acdba6a1ef0463a6",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "74d9b29811d320c748b7dbeb95a913a17c5b6cafccb4f5c3632f77828b862f33",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "078de134f2983dd80c65df313d8db71c49dbfb1f5675a2dbbd86eded20fdba79",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "4b58bfd53e5c01c7b824e20f480cd1922c9cd45c297f2711860fb39d6f8db3f9",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "f771919e7c09c0b452996a90e7b61fa52a89be072d6f472e5c7be7649108ac12",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "67d90a7d567061f5c8eaeb6ff667fa3b0ce1560b41e44d61fe8da8b2005bc37f",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "ce90d67c766c218a8bf0efb7490e7f4d5d9222ad0a957ade1cde311904cbaf63",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "7a54ced077bb76a54e7e67ce247f050633dc3479b020d150ba99483972c393df",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "5fcbc1b7155f34bea53d024937d0d79ae4eb90f416610bdf93a0b264acc1744b",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "e9b9f459974588a7fe43015b52b97ec38063608a057ca37de489a270f3d25440",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "a7f61c0736f49a0a83a05b3e43696233bf49aace504aaf394605ed3b5e9c0431",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "6886ea29e9fe9d233db3e1fb91a5a5dd3e446d16514425c814bec5a8948b89ae",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "35c112c8c15300b06b98ed02ac439aa6dd586cfb3567a7e982165d427687e460",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "800e4e91e6c8b6b2f5e73de0ec9aac73ddab8c093e498b351d7e36acb2e24c75",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "bd257ecfe24e24c8b7dabc0b2d04342cfc8ba0494362d697ad127d72c671fb12",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "69ef985fc7a4d0ce7a946d020a1c5959470972627524e40ce69a7b11bc113bb6",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "10ecb7e27dc8798132171b7528087721dcc3f6e7a5dbf5c676058c9ef4a1c954",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "3509d75bd331cc0611c17e7ed6336e8b5f6a12bd1e2c8e23111e3be40dc7247c",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "ef5fa651867f27a40985c5c211d46bec66267b6efb04d621c519e0441c72489f",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "8759d8b0e3dea25d1e4995ee37e4b6a7c72224db0eb10187f4c74cf264eac755",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "7fa8e4002dc401b3a32ad7c38e0d3da5b205e2691cab5ece970f9b2a59ee4028",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "42b9a547ca93ed4e6cf8066271e227b57d2f8a163ed791d0972d465ca95006c4",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "8cee7c67240c19a55dd6f29b925f1f1104675d7ae03d5564cddae447bd780eee",
+        "private-key",
+        "HIGH",
+        2,
+        50
+      ],
+      "memberSHA256": "c8836dce59c7fcddea00496539a34fad0ed99138ab1608fba8abf97b7dcfbdac",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "a98340360a7e6714950a5a959753748e93d182522ef0dbe3ac272dd4bb68a3a6",
+        "private-key",
+        "HIGH",
+        2,
+        50
+      ],
+      "memberSHA256": "ca6290d36ed1f10dc7f8f9a6a868f9b6ed138e1cf5dfa7a5c7a18cfa85f3a94f",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "7197f6d7cfdc2726a0d61b6be99a885411407fa18e0e5066ebbf8aa353faf153",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "c8b0f707afd58ceedcca8998d86eb64f4a156ba124f87d7b6f421f8256a6609e",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "4ccced234af2fa30ebdd2746a9de2a6c061bd2a2d581fcadcc726a22f2cf0614",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "1c79649dad5e5539c0adac473e3bf386b6daf52ed9da3cc493362e88ac99cf93",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "a9f86ca00e9cb628ee185fc4636eb40b1a0d037938e38414b65e20e9b2ae6616",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "284ec858c821ed1f0afb17e751ffa47cabb6cffa35bc5dab103a256e5b007af8",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "690d9a41230168632af9e73ddc6c4ffe3795304cb7870f597a0f261dc6333679",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "36d10002ba0be598b599db0f567cb5da57e48f69d82941807cb5569d66ffd65f",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "5f3a04cfa0c7bf71bdaded2a0ce890b6bc868d53beaa7e146a947ee78f44144d",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "0db733264aec410f13fc95dc01c8c8956d870f7225c81e68d83a8035e0867d5a",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "52ddbd08f9fac46daa595023d076004f418b33b5ef5a78fdb3dae1a277e1a40f",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "0db733264aec410f13fc95dc01c8c8956d870f7225c81e68d83a8035e0867d5a",
+      "module": "github.com/coreos/etcd",
+      "version": "v3.3.10+incompatible",
+      "zipSHA256": "6d4f268491a5e80078b3f80a94a8780c3c04bad50efb371ef10bbc80652ec122"
+    },
+    {
+      "identity": [
+        "97a17809940f416ed0921b51f3cd2da208c71c27ba7de5539177626dc4849c77",
+        "private-key",
+        "HIGH",
+        2,
+        27
+      ],
+      "memberSHA256": "cf32adbf8ef95128ecdfa5c2cc571f55f8fcd63f90ce881e74cd26bd0bc22e1b",
+      "module": "github.com/lib/pq",
+      "version": "v1.10.9",
+      "zipSHA256": "6791a7af67f846a86335350012c4efadd0850096ebf22350b7b20e01e216e6f2"
+    },
+    {
+      "identity": [
+        "deafd452af6202cabd241793207479d6b89f6f98742cece5ded5f3b7eb5330e4",
+        "private-key",
+        "HIGH",
+        2,
+        27
+      ],
+      "memberSHA256": "a7f95cfa7312775cba9c9603747ea2f20304c9104556abca6cfb9d3edc97cb8f",
+      "module": "github.com/lib/pq",
+      "version": "v1.10.9",
+      "zipSHA256": "6791a7af67f846a86335350012c4efadd0850096ebf22350b7b20e01e216e6f2"
+    },
+    {
+      "identity": [
+        "6e476957c4bc3af984247905e9d46e54fbde1de2920746fe04fb483bf2f941bf",
+        "gcp-service-account",
+        "CRITICAL",
+        102,
+        102
+      ],
+      "memberSHA256": "5bf3af1644f58e8377de4816e666f9e26e000bbd096289609939166d87106fc5",
+      "module": "github.com/securego/gosec/v2",
+      "version": "v2.28.0",
+      "zipSHA256": "f1f179f0f16e3aa462b892ea53a0d24493bc60e9124c411b113be79929faff0a"
+    },
+    {
+      "identity": [
+        "b7633111405abf6b1bfe673cdac2b2da68ef3a1e951de21fe17059936918ac8a",
+        "private-key",
+        "HIGH",
+        2,
+        26
+      ],
+      "memberSHA256": "0db733264aec410f13fc95dc01c8c8956d870f7225c81e68d83a8035e0867d5a",
+      "module": "go.etcd.io/etcd/pkg/v3",
+      "version": "v3.6.8",
+      "zipSHA256": "3971a546b16101ef21a863e00becd37ed054a5ab8fd12799f814085258e44ab1"
+    }
+  ],
+  "s3Archive": "5419187b80255e8f713d779187a430dba974c827ebad3a1a75fc6b8d4aa11cab",
+  "s3Config": "sha256:1579ef37cf85110531cdd80e95a235ddb62e600d83a547d2c69ba78c12664636",
+  "s3RawSHA256": {
+    "sbom.cdx.json": "59c6a750fd1a194c445ef062e45ddf36c3a6fe006756ab8d6129aa8794d6c5b0",
+    "vuln.json": "c8423a1424f4be661b7145477c74b384dcced2c62a20b36f717b1c92975d717a"
+  },
+  "s3Role": "protocol-test-sidecar:adobe/s3mock@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92",
+  "s3Root": "sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92",
+  "s3SupplementEvidenceSHA256": [
+    "9ee672821c911a3a3a1efc35e38bbea2d57ebcf3c49816767f3421d9ce6c52a3",
+    "77811d31755cfe76e536da6944c60d45be1bf58603bcc876268d69282976023d",
+    "c4a06c1f711c04c706a44de23045ec0757db3156930115331d38bc22f614b1b2",
+    "0cf3a4626a1f449af59c84d9cbfbc2441a2dde7f474d2ab57add1a6e9c40e3c2",
+    "474ad5bc6f636c7bfa7c58d28885d16774687efe9c9562da7f7c5e89fa1e12c9"
+  ],
+  "schema": 1,
+  "stockEvidenceSHA256": "bec22982a0824dbe038a320eabc1c7a57c1142f11488936cb55fd69952ee60ab",
+  "stockFindings": [
+    [
+      "glob",
+      "13.0.6",
+      "CVE-2026-118773",
+      "14.0.2, 13.0.7",
+      "MEDIUM",
+      "2026-10-30T19:37:07.073Z"
+    ],
+    [
+      "glob",
+      "13.0.6",
+      "CVE-2026-137196",
+      "14.0.6",
+      "MEDIUM",
+      "2026-12-18T21:55:18.98Z"
+    ],
+    [
+      "minimatch",
+      "10.2.5",
+      "CVE-2026-140006",
+      "11.0.8",
+      "MEDIUM",
+      "2026-12-18T21:55:18.98Z"
+    ],
+    [
+      "minimatch",
+      "10.2.5",
+      "CVE-2026-118764",
+      "11.0.1",
+      "MEDIUM",
+      "2026-11-03T17:17:59.437Z"
+    ],
+    [
+      "postcss-selector-parser",
+      "7.1.6",
+      "CVE-2026-144684",
+      "6.1.6, 7.1.8",
+      "MEDIUM",
+      "2026-12-04T16:12:31.02Z"
+    ],
+    [
+      "promzard",
+      "3.0.1",
+      "CVE-2026-127109",
+      "",
+      "HIGH",
+      "2026-11-16T17:17:30.983Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140252",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T23:17:40.65Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162021",
+      "8.1.6",
+      "LOW",
+      "2026-12-29T18:19:23.013Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140118",
+      "8.0.0",
+      "HIGH",
+      "2026-12-02T20:20:37.197Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140250",
+      "8.0.0",
+      "HIGH",
+      "2026-12-02T20:20:37.797Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140249",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T19:17:14.637Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162101",
+      "8.0.4",
+      "MEDIUM",
+      "2026-12-29T19:25:59.593Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140119",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T17:17:35.367Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162093",
+      "8.1.4",
+      "MEDIUM",
+      "2026-12-29T18:19:23.667Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140248",
+      "8.0.0",
+      "HIGH",
+      "2026-12-05T03:19:46.86Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140241",
+      "8.0.0",
+      "HIGH",
+      "2026-12-02T20:20:37.563Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140240",
+      "8.0.2",
+      "HIGH",
+      "2026-12-01T19:17:14.517Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162097",
+      "8.0.5",
+      "MEDIUM",
+      "2026-12-29T19:25:58.677Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162099",
+      "8.0.5",
+      "MEDIUM",
+      "2026-12-29T23:18:16.447Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140229",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T23:17:40.06Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140251",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T20:19:01.397Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140231",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T18:17:26.737Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162094",
+      "8.1.3",
+      "LOW",
+      "2026-12-29T23:18:16.19Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140239",
+      "8.0.0",
+      "HIGH",
+      "2026-12-05T03:19:46.613Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-161993",
+      "8.0.0",
+      "MEDIUM",
+      "2026-12-29T23:18:11.777Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140247",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T23:17:40.537Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162095",
+      "8.1.1",
+      "LOW",
+      "2026-12-29T19:25:58.383Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140246",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T20:19:01.277Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140245",
+      "8.0.0",
+      "HIGH",
+      "2026-12-02T20:20:37.683Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140244",
+      "8.0.0",
+      "HIGH",
+      "2026-12-05T03:19:46.733Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140238",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T23:17:40.307Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162100",
+      "8.0.5",
+      "MEDIUM",
+      "2026-12-29T19:25:59.407Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140237",
+      "8.0.0",
+      "MEDIUM",
+      "2026-12-01T20:19:00.883Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140242",
+      "7.5.24",
+      "HIGH",
+      "2026-12-01T20:19:01.073Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-161970",
+      "8.2.1",
+      "LOW",
+      "2026-12-29T17:19:43.463Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-162102",
+      "8.0.3",
+      "MEDIUM",
+      "2026-12-29T23:18:16.553Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140236",
+      "8.0.0",
+      "HIGH",
+      "2026-12-02T20:20:37.44Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140235",
+      "8.0.0",
+      "HIGH",
+      "2026-12-05T03:19:46.49Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140234",
+      "8.0.0",
+      "HIGH",
+      "2026-12-01T23:17:40.19Z"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "CVE-2026-140230",
+      "8.0.0",
+      "HIGH",
+      "2026-12-03T20:17:42.243Z"
+    ]
+  ],
+  "stockPackageBindings": [
+    [
+      "glob",
+      "13.0.6",
+      "glob@13.0.6",
+      "pkg:npm/glob@13.0.6",
+      "172563f1159147e8",
+      "ca7484508489295d57f8013434935ba0a3d5cf6cdd99a1bbf54e1a33ffa254bb",
+      "sha256:cb240a5c2bcc38ee2bc84345b99965e9abb85ec2cb0070a219f2431bc5c6a454",
+      "sha256:a96ba1eb4980607615f4d7e2cc1d7c9f121367389dea56db15a374aead050b8e"
+    ],
+    [
+      "minimatch",
+      "10.2.5",
+      "minimatch@10.2.5",
+      "pkg:npm/minimatch@10.2.5",
+      "864a32484f674d54",
+      "2a8823eca7e15c9bba3475358127b39a0a0c948d32bce65ba9efa8909145fdf7",
+      "sha256:cb240a5c2bcc38ee2bc84345b99965e9abb85ec2cb0070a219f2431bc5c6a454",
+      "sha256:a96ba1eb4980607615f4d7e2cc1d7c9f121367389dea56db15a374aead050b8e"
+    ],
+    [
+      "postcss-selector-parser",
+      "7.1.6",
+      "postcss-selector-parser@7.1.6",
+      "pkg:npm/postcss-selector-parser@7.1.6",
+      "3c5d0ecaf7fde167",
+      "4fc6c51cdc0c0c06a8b8dccf4d77d9dbea9bd00996367b4ba61378cbb45a3a57",
+      "sha256:cb240a5c2bcc38ee2bc84345b99965e9abb85ec2cb0070a219f2431bc5c6a454",
+      "sha256:a96ba1eb4980607615f4d7e2cc1d7c9f121367389dea56db15a374aead050b8e"
+    ],
+    [
+      "promzard",
+      "3.0.1",
+      "promzard@3.0.1",
+      "pkg:npm/promzard@3.0.1",
+      "5df1e06ffd94fafc",
+      "1e575d315cead14f6f8163740979dac09f3b3b6060f9109399166a5cc4027cd0",
+      "sha256:cb240a5c2bcc38ee2bc84345b99965e9abb85ec2cb0070a219f2431bc5c6a454",
+      "sha256:a96ba1eb4980607615f4d7e2cc1d7c9f121367389dea56db15a374aead050b8e"
+    ],
+    [
+      "tar",
+      "7.5.22",
+      "tar@7.5.22",
+      "pkg:npm/tar@7.5.22",
+      "6f7608956607843",
+      "198912d09c70cdb89ae2ff3a93f0950531b423f92531fd7acc5027fd2a9ff483",
+      "sha256:cb240a5c2bcc38ee2bc84345b99965e9abb85ec2cb0070a219f2431bc5c6a454",
+      "sha256:a96ba1eb4980607615f4d7e2cc1d7c9f121367389dea56db15a374aead050b8e"
+    ]
+  ],
+  "stockPhysicalEvidenceSHA256": "3141ed2b97e33ba923adb2431c8f2b4702e6c63bbcd8a1916fe4f5388d2a69a4",
+  "stockRoles": [
+    "original-base:node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0",
+    "api:stage",
+    "web:stage"
+  ],
+  "stockTargetSHA256": "1fc0c785332e80fb931c7a11323f27abb47a0a7f8bbdf23ffca3cac46497b21c"
+}

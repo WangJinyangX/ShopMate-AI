@@ -31,7 +31,12 @@ CONFIG_FIELDS = (
 )
 LINKS = {"usr/local/bin/sendmail", "usr/sbin/sendmail"}
 APK_DB = "lib/apk/db/installed"
-FIXED = {"busybox", "busybox-binsh", "ssl_client"}
+FIXED = {
+    "busybox": ("1.38.0-r9", "1.38.0-r13"),
+    "busybox-binsh": ("1.38.0-r9", "1.38.0-r13"),
+    "ssl_client": ("1.38.0-r9", "1.38.0-r13"),
+    "musl": ("1.2.6-r7", "1.2.6-r9"),
+}
 UNCHANGED_FILES = {"mailpit", "etc/apk/repositories", "etc/alpine-release"}
 
 
@@ -199,8 +204,8 @@ def role_pair(upstream, maintained):
         )
     old, new = before["packages"], after["packages"]
     changed = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
-    if changed != FIXED or any(
-        old.get(k) != "1.38.0-r9" or new.get(k) != "1.38.0-r13" for k in FIXED
+    if changed != set(FIXED) or any(
+        (old.get(k), new.get(k)) != expected for k, expected in FIXED.items()
     ):
         raise ValueError("Mailpit maintenance differs from its precise APK scope")
     return {"upstream": before, "maintained": after}

@@ -6,7 +6,7 @@
 
 预构建 API/Web 镜像、许可源码材料和升级入口见[容器分发说明](container-distribution.md)。
 
-[v0.3.3 变更、升级与回退](releases/release-v0.3.3.md) · [正式发行记录](https://github.com/WangJinyangX/ShopMate-AI/releases)
+[v0.4.0 变更、升级与回退](releases/release-v0.4.0.md) · [正式发行记录](https://github.com/WangJinyangX/ShopMate-AI/releases)
 
 | 文档                                       | 适用问题                                                       |
 | ------------------------------------------ | -------------------------------------------------------------- |

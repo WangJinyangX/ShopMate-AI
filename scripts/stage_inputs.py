@@ -156,7 +156,7 @@ def go_buildinfo(cid, path):
 
 
 def go_stage_packages(receipt):
-    """Raw image scanner must account for physical inputs, not only linked modules."""
+    """Keep the complete physical Go input roster, including required supplemental scope."""
     result = {
         "go-input:"
         + row["name"]
@@ -269,7 +269,48 @@ def check(report, inventory, sbom=None):
     }
 
 
+def edge_image_scope(report, inventory, sbom):
+    """Separate observed image packages from physical inputs needing an official supplement."""
+    linked = {
+        k: v
+        for k, v in inventory.items()
+        if not k.startswith(("go-input:", "go-vendor:"))
+    }
+    if not linked or not any(k.startswith("go-input:") for k in inventory):
+        raise ValueError("Missing actual linked and physical Go input inventory")
+    linked_proof = check(report, linked, sbom)
+    observed = actual_packages(report)
+    required_linked = {(p["kind"], p["name"], p["version"]) for p in linked.values()}
+    if required_linked - observed:
+        observed, _ = verified_go_case_coverage(report, sbom, linked, actual_packages)
+    all_required = {(p["kind"], p["name"], p["version"]) for p in inventory.values()}
+    supplemental = sorted(all_required - observed)
+    if not required_linked <= observed or any(
+        k != "golang" for k, _, _ in supplemental
+    ):
+        raise ValueError("Unaccounted actual linked or non-Go inventory")
+    return {
+        "requiredPackages": len(all_required),
+        "requiredPackageListSha256": hashlib.sha256(
+            json.dumps(sorted(all_required)).encode()
+        ).hexdigest(),
+        "imageRequiredLinkedPackages": linked_proof,
+        "actualRequiredCoordinatesObservedByImage": len(all_required & observed),
+        "supplementalRequiredCoordinates": [list(x) for x in supplemental],
+        "supplementalRequiredListSha256": hashlib.sha256(
+            json.dumps(supplemental).encode()
+        ).hexdigest(),
+    }
+
+
 COPIES = [
+    ("api", "/usr/local/bin/node", "/usr/local/bin/node"),
+    (
+        "api",
+        "/usr/local/bin/docker-entrypoint.sh",
+        "/usr/local/bin/docker-entrypoint.sh",
+    ),
+    ("api", "/usr/local/LICENSE", "/usr/local/LICENSE"),
     ("api", "/app/backend/node_modules", "/app/backend/node_modules"),
     ("api", "/usr/bin/pdfinfo", "/usr/bin/pdfinfo"),
     ("api", "/usr/bin/pdftotext", "/usr/bin/pdftotext"),

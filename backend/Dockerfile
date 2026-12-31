@@ -17,16 +17,22 @@ ARG NPM_PREFER_OFFLINE=false
 RUN --mount=type=cache,id=shopmate-api-npm24,target=/root/.npm,sharing=locked \
     npm ci --omit=dev --registry="${NPM_REGISTRY}" --prefer-offline="${NPM_PREFER_OFFLINE}"
 
-FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
+# Copy only the original runtime executables; never carry npm/Yarn in released lower layers.
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 WORKDIR /app/backend
+ENV NODE_VERSION=24.24.0 YARN_VERSION=1.22.22
 ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
 RUN sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#g" /etc/apk/repositories \
     && apk --timeout 60 update \
     && apk --timeout 60 upgrade \
     && apk --timeout 60 add 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' poppler poppler-data font-noto-cjk \
+        libatomic=15.2.0-r5 libgcc=15.2.0-r5 libstdc++=15.2.0-r5 \
     && rm -rf /var/cache/apk/* \
-    && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
-    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg
+    && addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node
+COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
+COPY --from=dependencies /usr/local/bin/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --from=dependencies /usr/local/LICENSE /usr/local/LICENSE
+ENTRYPOINT ["docker-entrypoint.sh"]
 COPY --from=dependencies /app/backend/node_modules ./node_modules
 # These three tools use Poppler's Splash renderer; pdftocairo and its Cairo/X11 dependencies are unused.
 COPY --from=dependencies /usr/bin/pdfinfo /usr/bin/pdftotext /usr/bin/pdftoppm /usr/bin/

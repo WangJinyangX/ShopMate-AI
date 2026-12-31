@@ -477,3 +477,102 @@ def verified_go_case_coverage(report, sbom, inventory, original_actual_packages)
             }
         )
     return baseline | missing, proof
+
+
+def normalize_maven_artifact_names(report, sbom):
+    """Join Maven group/name only for the same actual Trivy JAR identity."""
+    components = sbom.get("components")
+    results = report.get("Results")
+    require(
+        isinstance(components, list) and isinstance(results, list),
+        "missing JAR inventory",
+    )
+    jars = [
+        p
+        for row in results
+        if row.get("Target")
+        and row.get("Class") == "lang-pkgs"
+        and row.get("Type") == "jar"
+        for p in row.get("Packages") or []
+        if isinstance(p.get("Name"), str) and ":" in p["Name"]
+    ]
+    uids = Counter((p.get("Identifier") or {}).get("UID") for p in jars)
+    refs = Counter(c.get("bom-ref") for c in components)
+    projection = {}
+    proof = []
+    for p in jars:
+        ident = p.get("Identifier") or {}
+        group, name = p["Name"].split(":", 1)
+        version = p.get("Version")
+        uid, purl = ident.get("UID"), ident.get("PURL")
+        path, layer = p.get("FilePath"), p.get("Layer") or {}
+        require(
+            all(
+                re.fullmatch(r"[A-Za-z0-9_.+-]+", str(x))
+                for x in (group, name, version)
+            )
+            and isinstance(uid, str)
+            and re.fullmatch(r"[0-9a-f]{1,16}", uid)
+            and uids[uid] == 1
+            and purl == f"pkg:maven/{group}/{name}@{version}"
+            and isinstance(path, str)
+            and all(x not in ("", ".", "..") for x in path.split("/"))
+            and "\\" not in path
+            and path.endswith(".jar")
+            and all(
+                re.fullmatch(r"sha256:[0-9a-f]{64}", str(layer.get(k)))
+                for k in ("Digest", "DiffID")
+            ),
+            "Maven JAR identity differs",
+        )
+        matches = [
+            (i, c)
+            for i, c in enumerate(components)
+            if c.get("purl") == purl
+            and (c.get("group"), c.get("name"), c.get("version"))
+            == (group, name, version)
+            and all(
+                prop_values(c, k) == [v]
+                for k, v in (
+                    ("PkgType", "jar"),
+                    ("FilePath", path),
+                    ("LayerDigest", layer["Digest"]),
+                    ("LayerDiffID", layer["DiffID"]),
+                )
+            )
+        ]
+        require(len(matches) == 1, "Maven JAR component absent or ambiguous")
+        index, original = matches[0]
+        bomref = original.get("bom-ref")
+        require(
+            index not in projection
+            and isinstance(bomref, str)
+            and refs[bomref] == 1
+            and (
+                bomref == purl
+                or re.fullmatch(
+                    r"[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                    bomref,
+                )
+            ),
+            "Maven JAR BOM reference reused or invalid",
+        )
+        projection[index] = {**original, "name": p["Name"]}
+        proof.append(
+            {
+                "rawUID": uid,
+                "rawPURL": purl,
+                "rawName": p["Name"],
+                "rawVersion": version,
+                "rawFilePath": path,
+                "rawLayerDigest": layer["Digest"],
+                "rawLayerDiffID": layer["DiffID"],
+                "CDXBOMRef": bomref,
+                "CDXOriginalGroup": group,
+                "CDXOriginalName": name,
+            }
+        )
+    return {
+        **sbom,
+        "components": [projection.get(i, c) for i, c in enumerate(components)],
+    }, proof

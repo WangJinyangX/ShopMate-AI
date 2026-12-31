@@ -7,7 +7,11 @@ from collections import Counter
 from stage_execution import require_local_slot
 import stage_inputs
 import protocol_helpers
-from stage_scan_schema import normalize_packages, normalize_scoped_npm
+from stage_scan_schema import (
+    normalize_packages,
+    normalize_scoped_npm,
+    normalize_maven_artifact_names,
+)
 from importlib.util import spec_from_file_location, module_from_spec
 
 _build_spec = spec_from_file_location(
@@ -86,6 +90,7 @@ def findings(report, sbom, src, consumers):
         raise ValueError("Missing actual package scan results")
     report, _ = normalize_packages(report, sbom)
     sbom, _ = normalize_scoped_npm(report, sbom)
+    sbom, _ = normalize_maven_artifact_names(report, sbom)
     results = report["Results"]
     os_packages = {
         (v["Name"], v["Version"])
@@ -267,8 +272,10 @@ def scan_one(src, consumers, scanner, cache, out, go_base=None):
         write(folder / "installed-inputs.json", installed)
         manifest["installedInputsSha256"] = digest(folder / "installed-inputs.json")
         original_sbom = json.loads((folder / "sbom.cdx.json").read_bytes())
-        manifest["actualPackages"] = stage_inputs.check(
-            original, installed, original_sbom
+        manifest["actualPackages"] = (
+            stage_inputs.edge_image_scope(original, installed, original_sbom)
+            if "edge:stage" in consumers
+            else stage_inputs.check(original, installed, original_sbom)
         )
         manifest["counts"], manifest["coverage"] = findings(
             original,
@@ -276,7 +283,11 @@ def scan_one(src, consumers, scanner, cache, out, go_base=None):
             src,
             consumers,
         )
-        manifest["status"] = "measured"
+        manifest["status"] = (
+            "image_measured_supplemental_required"
+            if manifest["actualPackages"].get("supplementalRequiredCoordinates")
+            else "measured"
+        )
     except (
         subprocess.CalledProcessError,
         ValueError,
